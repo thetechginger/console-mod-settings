@@ -46,5 +46,25 @@ function GracePeriodAfterSpawn()
 	}
 	welcome = new CMMExampleWelcome;
 	welcome.player = this;
-	GameInstance.GetDelaySystem( GetGame() ).DelayCallback( welcome, 20.0, false );
+	// Slider "0 120 1 20": the default plus the saved fact.
+	GameInstance.GetDelaySystem( GetGame() ).DelayCallback( welcome, ( Float )( 20 + GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "cmm_example_delay" ) ), false );
+}
+
+// Replacing one of the game's events: write "event", not "function" and not "protected event".
+// As a "function" it compiles, but the game never calls it. The first line is the game's own code.
+@replaceMethod(PlayerPuppet)
+event OnDamageInflicted( evt : DamageInflictedEvent )
+{
+	var msg : SimpleScreenMessage;
+	var quests : QuestsSystem;
+	this.m_lastDmgInflicted = GameInstance.GetSimTime( GetGame() );
+	quests = GameInstance.GetQuestsSystem( GetGame() );
+	if( quests.GetFactStr( "cmm_example_hit" ) == 1 )
+	{
+		// Slider "0.5 10 0.25 2" has 2 decimals, so the fact counts hundredths.
+		msg.isShown = true;
+		msg.duration = 2.0 + ( ( Float )( quests.GetFactStr( "cmm_example_hit_time" ) ) ) / 100.0;
+		msg.message = "Hit! This message lasts " + FloatToStringPrec( msg.duration, 2 ) + " seconds";
+		GameInstance.GetBlackboardSystem( GetGame() ).Get( GetAllBlackboardDefs().UI_Notifications ).SetVariant( GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, msg, true );
+	}
 }

@@ -9,6 +9,13 @@ class CMMOption
 	var label : String;
 	var help : String;
 	var values : array< String >;
+	// Sliders only. Whole numbers: with 2 decimals, 1.25 is kept as 125.
+	var isSlider : Bool;
+	var low : Int32;
+	var high : Int32;
+	var step : Int32;
+	var normal : Int32;
+	var decimals : Int32;
 }
 
 // Callbacks are looked up by name, and names added with @addMethod are rewritten by the compiler.
@@ -25,6 +32,11 @@ class CMMListener extends IScriptable
 	protected event OnCMMPress( e : inkPointerEvent )
 	{
 		menu.CMMPress( e );
+	}
+
+	protected event OnCMMRepeat( e : inkPointerEvent )
+	{
+		menu.CMMRepeat( e );
 	}
 
 	protected event OnCMMRelease( e : inkPointerEvent )
@@ -105,6 +117,20 @@ var m_cmmOptLabels : array< inkText >;
 
 @addField(PauseMenuGameController)
 var m_cmmOptValues : array< inkText >;
+
+// The slider bar of each option row, and the filled part of it.
+@addField(PauseMenuGameController)
+var m_cmmOptBars : array< inkRectangle >;
+
+@addField(PauseMenuGameController)
+var m_cmmOptFills : array< inkRectangle >;
+
+// How many times the held button has repeated, and how deep the menu was when it was pressed.
+@addField(PauseMenuGameController)
+var m_cmmHeld : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmHeldDepth : Int32;
 
 @addField(PauseMenuGameController)
 var m_cmmCurMod : inkRectangle;
@@ -199,8 +225,36 @@ public function CMMLoadMods()
 	}
 }
 
-// Each entry is "fact_name|Label|Value 1|Value 2|...", optionally ending in "|?Description".
-// Entries with fewer than two values are skipped.
+// Reads "slider <min> <max> <step> <default>". False if it is anything else, or the numbers make no sense.
+@addMethod(PauseMenuGameController)
+public function CMMReadSlider( text : String, option : CMMOption ) : Bool
+{
+	var parts : array< String >;
+	var scale : Float;
+	var i : Int32;
+	parts = StrSplit( text, " " );
+	if( parts.Size() != 5 || parts[ 0 ] != "slider" )
+	{
+		return false;
+	}
+	for( i = 1; i < 5; i += 1 )
+	{
+		if( StrFindFirst( parts[ i ], "." ) >= 0 )
+		{
+			option.decimals = Max( option.decimals, StrLen( StrAfterFirst( parts[ i ], "." ) ) );
+		}
+	}
+	scale = PowF( 10.0, ( Float )( option.decimals ) );
+	option.low = RoundF( StringToFloat( parts[ 1 ], 0.0 ) * scale );
+	option.high = RoundF( StringToFloat( parts[ 2 ], 0.0 ) * scale );
+	option.step = RoundF( StringToFloat( parts[ 3 ], 0.0 ) * scale );
+	option.normal = Clamp( RoundF( StringToFloat( parts[ 4 ], 0.0 ) * scale ), option.low, option.high );
+	option.isSlider = true;
+	return option.high > option.low && option.step > 0;
+}
+
+// Each entry is "fact_name|Label|Value 1|Value 2|..." or "fact_name|Label|slider <min> <max> <step> <default>".
+// Either can end in "|?Description". Entries with fewer than two values are skipped.
 @addMethod(PauseMenuGameController)
 public function CMMLoadOptions()
 {
@@ -214,7 +268,7 @@ public function CMMLoadOptions()
 	for( i = 0; i < entries.Size(); i += 1 )
 	{
 		parts = StrSplit( entries[ i ], "|" );
-		if( parts.Size() >= 4 )
+		if( parts.Size() >= 3 )
 		{
 			option = new CMMOption;
 			option.fact = parts[ 0 ];
@@ -230,7 +284,7 @@ public function CMMLoadOptions()
 					option.values.PushBack( parts[ j ] );
 				}
 			}
-			if( option.values.Size() >= 2 )
+			if( option.values.Size() >= 2 || ( option.values.Size() == 1 && CMMReadSlider( option.values[ 0 ], option ) ) )
 			{
 				this.m_cmmOptions.PushBack( option );
 			}
@@ -250,11 +304,86 @@ public function CMMValue( i : Int32 ) : Int32
 	return value;
 }
 
+// A slider's fact holds the distance from the default, so 0 (never set) is the default here too.
+@addMethod(PauseMenuGameController)
+public function CMMSliderValue( i : Int32 ) : Int32
+{
+	var o : CMMOption;
+	o = this.m_cmmOptions[ i ];
+	return Clamp( o.normal + CMMQuests().GetFactStr( o.fact ), o.low, o.high );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMSetSlider( i : Int32, value : Int32 )
+{
+	var o : CMMOption;
+	o = this.m_cmmOptions[ i ];
+	CMMQuests().SetFactStr( o.fact, Clamp( value, o.low, o.high ) - o.normal );
+}
+
+// 125 with 2 decimals is "1.25".
+@addMethod(PauseMenuGameController)
+public function CMMSliderText( i : Int32 ) : String
+{
+	var o : CMMOption;
+	var digits : String;
+	var value : Int32;
+	o = this.m_cmmOptions[ i ];
+	value = CMMSliderValue( i );
+	if( o.decimals == 0 )
+	{
+		return IntToString( value );
+	}
+	digits = IntToString( Abs( value ) );
+	while( StrLen( digits ) <= o.decimals )
+	{
+		digits = "0" + digits;
+	}
+	digits = StrLeft( digits, StrLen( digits ) - o.decimals ) + "." + StrRight( digits, o.decimals );
+	return ( value < 0 ) ? ( "-" + digits ) : digits;
+}
+
+// Steps per move. Grows while the button is held, up to a twentieth of the slider.
+@addMethod(PauseMenuGameController)
+public function CMMSpeed( i : Int32 ) : Int32
+{
+	var o : CMMOption;
+	var speed : Int32;
+	o = this.m_cmmOptions[ i ];
+	speed = 1;
+	if( this.m_cmmHeld >= 4 )
+	{
+		speed = 2;
+	}
+	if( this.m_cmmHeld >= 8 )
+	{
+		speed = 4;
+	}
+	if( this.m_cmmHeld >= 14 )
+	{
+		speed = 10;
+	}
+	if( this.m_cmmHeld >= 22 )
+	{
+		speed = 25;
+	}
+	if( this.m_cmmHeld >= 32 )
+	{
+		speed = 1000000;
+	}
+	return Min( speed, Max( 2, ( ( o.high - o.low ) / o.step ) / 20 ) );
+}
+
 @addMethod(PauseMenuGameController)
 public function CMMStep( i : Int32, step : Int32 )
 {
 	var value : Int32;
 	var size : Int32;
+	if( this.m_cmmOptions[ i ].isSlider )
+	{
+		CMMSetSlider( i, CMMSliderValue( i ) + step * CMMSpeed( i ) * this.m_cmmOptions[ i ].step );
+		return;
+	}
 	size = this.m_cmmOptions[ i ].values.Size();
 	value = CMMValue( i ) + step;
 	if( value >= size )
@@ -467,6 +596,41 @@ public function CMMTick()
 	}
 }
 
+@addMethod(PauseMenuGameController)
+public function CMMWatchBar( bar : inkRectangle )
+{
+	bar.SetInteractive( true );
+	bar.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
+	bar.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
+	bar.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
+}
+
+// Draws the value of one option row: "<  value  >" for a list, a bar and a number for a slider.
+@addMethod(PauseMenuGameController)
+public function CMMRenderValue( row : Int32, idx : Int32, color : Color )
+{
+	var o : CMMOption;
+	var isSlider : Bool;
+	var width : Float;
+	isSlider = idx < this.m_cmmOptions.Size() && this.m_cmmOptions[ idx ].isSlider;
+	this.m_cmmOptBars[ row ].SetVisible( isSlider );
+	this.m_cmmOptFills[ row ].SetVisible( isSlider );
+	this.m_cmmOptValues[ row ].SetMargin( isSlider ? 3320.0 : 2800.0, 340.0 + 115.0 * ( ( Float )( row ) ), 0.0, 0.0 );
+	this.m_cmmOptValues[ row ].SetSize( isSlider ? 320.0 : 800.0, 100.0 );
+	if( isSlider )
+	{
+		o = this.m_cmmOptions[ idx ];
+		width = 480.0 * ( ( Float )( CMMSliderValue( idx ) - o.low ) ) / ( ( Float )( o.high - o.low ) );
+		this.m_cmmOptFills[ row ].SetSize( width, 36.0 );
+		this.m_cmmOptFills[ row ].SetTintColor( color );
+		CMMPut( this.m_cmmOptValues[ row ], CMMSliderText( idx ) );
+	}
+	else if( idx < this.m_cmmOptions.Size() )
+	{
+		CMMPut( this.m_cmmOptValues[ row ], "<  " + this.m_cmmOptions[ idx ].values[ CMMValue( idx ) ] + "  >" );
+	}
+}
+
 // Twelve rows per column. Built once, then reused.
 @addMethod(PauseMenuGameController)
 public function CMMBuild()
@@ -518,6 +682,12 @@ public function CMMBuild()
 		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
 		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
 		this.m_cmmOptValues.PushBack( t );
+		bg = CMMRect( "b" + IntToString( i ), 2800.0, 372.0 + 115.0 * ( ( Float )( i ) ), 480.0, 36.0, CMMColor( 70, 40, 50, 255 ) );
+		CMMWatchBar( bg );
+		this.m_cmmOptBars.PushBack( bg );
+		bg = CMMRect( "f" + IntToString( i ), 2800.0, 372.0 + 115.0 * ( ( Float )( i ) ), 480.0, 36.0, CMMColor( 255, 214, 10, 255 ) );
+		CMMWatchBar( bg );
+		this.m_cmmOptFills.PushBack( bg );
 	}
 	CMMRect( "cmm_div2", 200.0, 1780.0, 3440.0, 3.0, CMMColor( 94, 246, 255, 90 ) );
 	this.m_cmmDesc = CMMText( "cmm_desc", 200.0, 1810.0, 3440.0, 150.0, 46, CMMColor( 94, 246, 255, 255 ) );
@@ -653,13 +823,13 @@ public function CMMRender()
 		if( idx < this.m_cmmOptions.Size() )
 		{
 			CMMPut( this.m_cmmOptLabels[ i ], CMMWindow( this.m_cmmOptions[ idx ].label, !( focusMod ) && idx == this.m_cmmSelOpt ) );
-			CMMPut( this.m_cmmOptValues[ i ], "<  " + this.m_cmmOptions[ idx ].values[ CMMValue( idx ) ] + "  >" );
 		}
 		else if( idx == this.m_cmmOptions.Size() && count > 0 )
 		{
 			CMMPut( this.m_cmmOptLabels[ i ], "Reset to defaults" );
 			CMMPut( this.m_cmmOptValues[ i ], "" );
 		}
+		CMMRenderValue( i, idx, ( idx == this.m_cmmSelOpt && !( focusMod ) ) ? bright : dim );
 		if( idx < count )
 		{
 			this.m_cmmOptLabels[ i ].SetTintColor( ( idx == this.m_cmmSelOpt && !( focusMod ) ) ? bright : normal );
@@ -810,6 +980,7 @@ public function CMMChoose()
 	}
 	else if( this.m_cmmSelOpt < this.m_cmmOptions.Size() )
 	{
+		this.m_cmmHeld = 0;
 		CMMStep( this.m_cmmSelOpt, 1 );
 	}
 	else
@@ -823,7 +994,8 @@ public function CMMChoose()
 	CMMRender();
 }
 
-// Row names are "m<row>" for the mod column, and "o<row>" (label) or "v<row>" (value) for the option column.
+// Row names are "m<row>" for the mod column. The option column has "o<row>" (label), "v<row>" (value),
+// and "b<row>" and "f<row>" (slider bar and its filled part).
 @addMethod(PauseMenuGameController)
 public function CMMRowOf( e : inkPointerEvent, out isMod : Bool ) : Int32
 {
@@ -891,9 +1063,37 @@ public function CMMRowClick( e : inkPointerEvent )
 	{
 		row = CMMRowOf( e, isMod );
 		CMMPoint( row, isMod );
-		CMMChoose();
+		if( !( isMod ) && ( StrBeginsWith( NameToString( e.GetCurrentTarget().GetName() ), "b" ) || StrBeginsWith( NameToString( e.GetCurrentTarget().GetName() ), "f" ) ) )
+		{
+			CMMClickBar( e, row );
+		}
+		else
+		{
+			CMMChoose();
+		}
 		e.Handle();
 	}
+}
+
+// Sets a slider to the step nearest to where its bar was clicked.
+@addMethod(PauseMenuGameController)
+public function CMMClickBar( e : inkPointerEvent, row : Int32 )
+{
+	var o : CMMOption;
+	var idx : Int32;
+	var steps : Int32;
+	var pos : Vector2;
+	idx = this.m_cmmOptTop + row;
+	if( idx >= this.m_cmmOptions.Size() || !( this.m_cmmOptions[ idx ].isSlider ) )
+	{
+		return;
+	}
+	o = this.m_cmmOptions[ idx ];
+	pos = WidgetUtils.GlobalToLocal( this.m_cmmOptBars[ row ], e.GetScreenSpacePosition() );
+	steps = RoundF( ClampF( pos.X / 480.0, 0.0, 1.0 ) * ( ( Float )( o.high - o.low ) ) / ( ( Float )( o.step ) ) );
+	CMMSetSlider( idx, o.low + steps * o.step );
+	PlaySound( 'Button', 'OnPress' );
+	CMMRender();
 }
 
 @addMethod(PauseMenuGameController)
@@ -929,8 +1129,35 @@ public function CMMIsBack( e : inkPointerEvent ) : Bool
 	return e.IsAction( 'back' ) || e.IsAction( 'toggle_menu' ) || e.IsAction( 'pause_menu' ) || e.IsAction( 'OpenPauseMenu' );
 }
 
+// The button is still held. Left and right keep going only if the press began in the options,
+// so holding right to open a mod does not go on to change its first option.
+@addMethod(PauseMenuGameController)
+public function CMMRepeat( e : inkPointerEvent )
+{
+	if( this.m_cmmDepth > 0 && ( e.IsAction( 'navigate_left' ) || e.IsAction( 'navigate_right' ) ) )
+	{
+		this.m_cmmHeld += 1;
+		if( this.m_cmmDepth == 2 && this.m_cmmHeldDepth == 2 )
+		{
+			CMMChange( e.IsAction( 'navigate_right' ) ? 1 : -1 );
+		}
+		e.Handle();
+		e.Consume();
+		return;
+	}
+	CMMKey( e );
+}
+
 @addMethod(PauseMenuGameController)
 public function CMMPress( e : inkPointerEvent )
+{
+	this.m_cmmHeld = 0;
+	this.m_cmmHeldDepth = this.m_cmmDepth;
+	CMMKey( e );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMKey( e : inkPointerEvent )
 {
 	if( this.m_cmmGuard )
 	{
@@ -1076,7 +1303,7 @@ function PopulateMenuItemList()
 		this.m_cmmListener.menu = this;
 		this.m_menuListController.RegisterToCallback( 'OnItemActivated', this.m_cmmListener, 'OnCMMItemActivated' );
 		RegisterToGlobalInputCallback( 'OnPreOnPress', this.m_cmmListener, 'OnCMMPress' );
-		RegisterToGlobalInputCallback( 'OnPreOnRepeat', this.m_cmmListener, 'OnCMMPress' );
+		RegisterToGlobalInputCallback( 'OnPreOnRepeat', this.m_cmmListener, 'OnCMMRepeat' );
 		RegisterToGlobalInputCallback( 'OnPreOnRelease', this.m_cmmListener, 'OnCMMRelease' );
 		RegisterToGlobalInputCallback( 'OnPostOnRelative', this.m_cmmListener, 'OnCMMMouse' );
 	}

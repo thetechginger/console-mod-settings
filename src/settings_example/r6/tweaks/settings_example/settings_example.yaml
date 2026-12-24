@@ -5,3 +5,6 @@ ConsoleModSettings.ExampleMod.name: Example Mod
 ConsoleModSettings.ExampleMod.options:
   - "cmm_example_welcome|Welcome message|On|Off|?Show a message after loading"
   - "cmm_example_text|Message text|Short|Long|?How much the message says"
+  - "cmm_example_delay|Welcome delay in seconds|slider 0 120 1 20|?Used the next time you load a save"
+  - "cmm_example_hit|Message when you hit someone|Off|On|?Shows that replacing a game event works"
+  - "cmm_example_hit_time|Hit message length|slider 0.5 10 0.25 2|?In seconds"

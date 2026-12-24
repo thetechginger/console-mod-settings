@@ -22,7 +22,7 @@ mod.io: https://mod.io/g/cyberpunk-2077/m/console-mod-settings (awaiting approva
 |---|---|---|
 | Move | D-pad up/down | Arrow keys, mouse wheel |
 | Open a mod / next value | A | Enter, click |
-| Change a value | D-pad left/right | Arrow left/right |
+| Change a value (hold to speed up a slider) | D-pad left/right | Arrow left/right, click a slider |
 | Back | B | Esc |
 
 ## For mod authors
@@ -34,4 +34,4 @@ Work in progress. Not affiliated with or endorsed by CD PROJEKT RED.
 Claude, an AI assistant, is used to assist with development.
 
 ## License
-[MIT](LICENSE). It covers this project's own code only, not Cyberpunk 2077 or other people's mods. Three functions marked `@replaceMethod` include code from the game's own scripts, which belongs to CD PROJEKT RED and is not covered: `GoBack` and `PopulateMenuItemList` in `settings_menu.script`, and `GracePeriodAfterSpawn` in `settings_example.script`.
+[MIT](LICENSE). It covers this project's own code only, not Cyberpunk 2077 or other people's mods. Four functions marked `@replaceMethod` include code from the game's own scripts, which belongs to CD PROJEKT RED and is not covered: `GoBack` and `PopulateMenuItemList` in `settings_menu.script`, and `GracePeriodAfterSpawn` and `OnDamageInflicted` in `settings_example.script`.
