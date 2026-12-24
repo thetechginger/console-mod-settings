@@ -428,6 +428,10 @@ public function CMMBuild()
 		t.textOverflowPolicy = textOverflowPolicy.None;
 		this.m_cmmOptLabels.PushBack( t );
 		t = CMMText( "v" + IntToString( i ), 2800.0, 350.0 + 115.0 * ( ( Float )( i ) ), 800.0, 90.0, 56, CMMColor( 255, 214, 10, 255 ) );
+		t.SetInteractive( true );
+		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
+		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
+		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
 		this.m_cmmOptValues.PushBack( t );
 	}
 	CMMRect( "cmm_div2", 200.0, 1780.0, 3440.0, 3.0, CMMColor( 94, 246, 255, 90 ) );
@@ -552,7 +556,7 @@ public function CMMRender()
 		idx = this.m_cmmOptTop + i;
 		count = CMMOptCount();
 		this.m_cmmOptLabels[ i ].SetVisible( idx < count );
-		this.m_cmmOptValues[ i ].SetVisible( idx < count );
+		this.m_cmmOptValues[ i ].SetVisible( idx < this.m_cmmOptions.Size() );
 		if( idx < this.m_cmmOptions.Size() )
 		{
 			this.m_cmmOptLabels[ i ].SetText( CMMWindow( this.m_cmmOptions[ idx ].label, !( focusMod ) && idx == this.m_cmmSelOpt ) );
@@ -709,7 +713,7 @@ public function CMMChoose()
 	CMMRender();
 }
 
-// Row names are "m<row>" for the mod column and "o<row>" for the option column.
+// Row names are "m<row>" for the mod column, and "o<row>" (label) or "v<row>" (value) for the option column.
 @addMethod(PauseMenuGameController)
 public function CMMRowOf( e : inkPointerEvent, out isMod : Bool ) : Int32
 {
