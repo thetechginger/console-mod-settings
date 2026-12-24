@@ -69,6 +69,17 @@ class CMMListener extends IScriptable
 		menu.CMMSpotHover( e );
 	}
 
+	protected event OnCMMTypeKey( e : inkKeyInputEvent )
+	{
+		menu.CMMTypeKey( e );
+	}
+
+	// From the console's own on-screen keyboard.
+	protected event OnCMMKeyboard( str : String, hasResult : Bool )
+	{
+		menu.CMMKeyboard( str, hasResult );
+	}
+
 	protected event OnCMMWheel( e : inkPointerEvent )
 	{
 		menu.CMMWheel( e );
@@ -152,6 +163,24 @@ var m_cmmSpotRow : Int32;
 // True while the mouse button is held on a slider bar.
 @addField(PauseMenuGameController)
 var m_cmmDrag : Bool;
+
+// True while a number is being typed for the selected slider, and what has been typed so far.
+@addField(PauseMenuGameController)
+var m_cmmTyping : Bool;
+
+@addField(PauseMenuGameController)
+var m_cmmTyped : String;
+
+// Enter arrives both as a key and as a click. True after the key was handled, so that the click after it is skipped.
+@addField(PauseMenuGameController)
+var m_cmmSkipClick : Bool;
+
+// The option the console's keyboard was opened for.
+@addField(PauseMenuGameController)
+var m_cmmTypeFact : String;
+
+@addField(PauseMenuGameController)
+var m_cmmHint : inkText;
 
 // How many times the held button has repeated, and how deep the menu was when it was pressed.
 @addField(PauseMenuGameController)
@@ -353,15 +382,17 @@ public function CMMSetSlider( i : Int32, value : Int32 )
 	CMMQuests().SetFactStr( o.fact, Clamp( value, o.low, o.high ) - o.normal );
 }
 
-// 125 with 2 decimals is "1.25".
 @addMethod(PauseMenuGameController)
 public function CMMSliderText( i : Int32 ) : String
 {
-	var o : CMMOption;
+	return CMMNumber( this.m_cmmOptions[ i ], CMMSliderValue( i ) );
+}
+
+// 125 with 2 decimals is "1.25".
+@addMethod(PauseMenuGameController)
+public function CMMNumber( o : CMMOption, value : Int32 ) : String
+{
 	var digits : String;
-	var value : Int32;
-	o = this.m_cmmOptions[ i ];
-	value = CMMSliderValue( i );
 	if( o.decimals == 0 )
 	{
 		return IntToString( value );
@@ -659,7 +690,7 @@ public function CMMRenderValue( row : Int32, idx : Int32, color : Color )
 		width = 480.0 * ( ( Float )( CMMSliderValue( idx ) - o.low ) ) / ( ( Float )( o.high - o.low ) );
 		this.m_cmmOptFills[ row ].SetSize( width, 36.0 );
 		this.m_cmmOptFills[ row ].SetTintColor( color );
-		CMMPut( this.m_cmmOptValues[ row ], CMMSliderText( idx ) );
+		CMMPut( this.m_cmmOptValues[ row ], ( this.m_cmmTyping && idx == this.m_cmmSelOpt ) ? ( this.m_cmmTyped + "_" ) : CMMSliderText( idx ) );
 	}
 	else if( idx < this.m_cmmOptions.Size() )
 	{
@@ -742,9 +773,12 @@ public function CMMBuild()
 	CMMRect( "cmm_div2", 200.0, 1780.0, 3440.0, 3.0, CMMColor( 94, 246, 255, 90 ) );
 	this.m_cmmDesc = CMMText( "cmm_desc", 200.0, 1810.0, 3440.0, 150.0, 46, CMMColor( 94, 246, 255, 255 ) );
 	this.m_cmmDesc.SetWrappingAtPosition( 3400.0 );
-	CMMText( "cmm_hint", 200.0, 2000.0, 3440.0, 60.0, 38, CMMColor( 180, 90, 90, 255 ) ).SetText( "UP / DOWN  move      LEFT / RIGHT  change value      SELECT  choose      BACK  go back" );
+	this.m_cmmHint = CMMText( "cmm_hint", 200.0, 2000.0, 3440.0, 60.0, 38, CMMColor( 180, 90, 90, 255 ) );
 	this.m_cmmTickRect = CMMRect( "cmm_tick", 0.0, 0.0, 1.0, 1.0, CMMColor( 0, 0, 0, 255 ) );
 	this.m_cmmTickRect.SetOpacity( 0.02 );
+	// Typed keys go to the widget that has the focus, which is this one while a number is being typed.
+	this.m_cmmTickRect.SetInteractive( true );
+	this.m_cmmTickRect.RegisterToCallback( 'OnInputKey', this.m_cmmListener, 'OnCMMTypeKey' );
 	this.m_cmmTicker = new CMMTicker;
 	this.m_cmmTicker.menu = this;
 	this.m_cmmTickRect.AttachController( this.m_cmmTicker );
@@ -899,6 +933,160 @@ public function CMMRender()
 		text = this.m_cmmOptions[ this.m_cmmSelOpt ].help;
 	}
 	CMMPut( this.m_cmmDesc, text );
+	text = "UP / DOWN  move      LEFT / RIGHT  change value      SELECT  choose      BACK  go back";
+	if( !( focusMod ) && this.m_cmmSelOpt < this.m_cmmOptions.Size() && this.m_cmmOptions[ this.m_cmmSelOpt ].isSlider )
+	{
+		text = "UP / DOWN  move      LEFT / RIGHT  change value      SELECT  type a number      BACK  go back";
+		if( this.m_cmmTyping )
+		{
+			text = "Type a number from " + CMMNumber( this.m_cmmOptions[ this.m_cmmSelOpt ], this.m_cmmOptions[ this.m_cmmSelOpt ].low ) + " to " + CMMNumber( this.m_cmmOptions[ this.m_cmmSelOpt ], this.m_cmmOptions[ this.m_cmmSelOpt ].high ) + "      SELECT  set      BACK  cancel";
+		}
+	}
+	CMMPut( this.m_cmmHint, text );
+}
+
+// ---- Typing a number ----
+
+// Consoles get their own on-screen keyboard. On PC the keys are read directly (CMMTypeKey).
+@addMethod(PauseMenuGameController)
+public function CMMStartTyping()
+{
+	var platform : String;
+	platform = GetPlatformShortName();
+	if( platform == "xseriesx" || platform == "xseriess" || platform == "ps5" || platform == "ps5pro" )
+	{
+		this.m_cmmTypeFact = this.m_cmmOptions[ this.m_cmmSelOpt ].fact;
+		Modio.OpenIMEDialog( CMMSliderText( this.m_cmmSelOpt ), this.m_cmmListener, 'OnCMMKeyboard', 12 );
+		return;
+	}
+	this.m_cmmTyping = true;
+	this.m_cmmTyped = "";
+	this.m_cmmHoverRow = 0;
+	RequestSetFocus( this.m_cmmTickRect );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMEndTyping( keep : Bool )
+{
+	if( !( this.m_cmmTyping ) )
+	{
+		return;
+	}
+	this.m_cmmTyping = false;
+	RequestSetFocus( NULL );
+	if( keep )
+	{
+		CMMSetTyped( this.m_cmmSelOpt, this.m_cmmTyped );
+	}
+}
+
+// Sets a slider to the step nearest to a typed number. Anything that is not a number changes nothing.
+@addMethod(PauseMenuGameController)
+public function CMMSetTyped( i : Int32, text : String )
+{
+	var o : CMMOption;
+	var value : Float;
+	var whole : Int32;
+	text = StrReplaceAll( StrReplaceAll( text, " ", "" ), ",", "." );
+	if( i >= this.m_cmmOptions.Size() || !( this.m_cmmOptions[ i ].isSlider ) || !( CMMIsNumber( text ) ) )
+	{
+		return;
+	}
+	o = this.m_cmmOptions[ i ];
+	value = StringToFloat( text, 0.0 ) * PowF( 10.0, ( Float )( o.decimals ) );
+	whole = RoundF( ClampF( value, ( Float )( o.low ), ( Float )( o.high ) ) );
+	if( whole != o.normal && whole != o.high )
+	{
+		whole = o.low + RoundF( ( ( Float )( whole - o.low ) ) / ( ( Float )( o.step ) ) ) * o.step;
+	}
+	CMMSetSlider( i, whole );
+}
+
+// Digits, with at most one "." and a "-" only in front.
+@addMethod(PauseMenuGameController)
+public function CMMIsNumber( text : String ) : Bool
+{
+	var i : Int32;
+	var digits : Int32;
+	var dots : Int32;
+	var c : String;
+	for( i = 0; i < StrLen( text ); i += 1 )
+	{
+		c = StrMid( text, i, 1 );
+		if( StrFindFirst( "0123456789", c ) >= 0 )
+		{
+			digits += 1;
+		}
+		else if( c == "." )
+		{
+			dots += 1;
+		}
+		else if( c != "-" || i > 0 )
+		{
+			return false;
+		}
+	}
+	return digits > 0 && dots <= 1;
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMKeyboard( str : String, hasResult : Bool )
+{
+	if( hasResult && this.m_cmmDepth == 2 && this.m_cmmSelOpt < this.m_cmmOptions.Size() && this.m_cmmOptions[ this.m_cmmSelOpt ].fact == this.m_cmmTypeFact )
+	{
+		CMMSetTyped( this.m_cmmSelOpt, str );
+		CMMRender();
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMTypeKey( e : inkKeyInputEvent )
+{
+	var key : Int32;
+	var c : String;
+	if( !( this.m_cmmTyping ) || e.action != EInputAction.IACT_Press )
+	{
+		return;
+	}
+	key = ( ( Int32 )( e.key ) );
+	if( key >= ( ( Int32 )( EInputKey.IK_0 ) ) && key <= ( ( Int32 )( EInputKey.IK_9 ) ) )
+	{
+		c = IntToString( key - ( ( Int32 )( EInputKey.IK_0 ) ) );
+	}
+	else if( key >= ( ( Int32 )( EInputKey.IK_NumPad0 ) ) && key <= ( ( Int32 )( EInputKey.IK_NumPad9 ) ) )
+	{
+		c = IntToString( key - ( ( Int32 )( EInputKey.IK_NumPad0 ) ) );
+	}
+	else if( e.key == EInputKey.IK_Period || e.key == EInputKey.IK_Comma || e.key == EInputKey.IK_NumPeriod )
+	{
+		c = ".";
+	}
+	else if( e.key == EInputKey.IK_Minus || e.key == EInputKey.IK_NumMinus )
+	{
+		c = "-";
+	}
+	else if( e.key == EInputKey.IK_Backspace )
+	{
+		this.m_cmmTyped = StrLeft( this.m_cmmTyped, Max( 0, StrLen( this.m_cmmTyped ) - 1 ) );
+	}
+	else if( e.key == EInputKey.IK_Enter )
+	{
+		this.m_cmmMouse = false;
+		this.m_cmmSkipClick = true;
+		CMMEndTyping( true );
+		PlaySound( 'Button', 'OnPress' );
+	}
+	else
+	{
+		return;
+	}
+	// The extra "0" lets a lone "-" or "." through, since a digit can still follow.
+	if( c != "" && StrLen( this.m_cmmTyped ) < 10 && CMMIsNumber( this.m_cmmTyped + c + "0" ) )
+	{
+		this.m_cmmTyped += c;
+	}
+	e.Handle();
+	CMMRender();
 }
 
 @addMethod(PauseMenuGameController)
@@ -948,8 +1136,10 @@ public function CMMClose()
 	var wasHidden : Bool;
 	var index : Int32;
 	wasHidden = this.m_cmmCursorHidden;
+	CMMEndTyping( false );
 	CMMSetDepth( 0 );
 	this.m_cmmDrag = false;
+	this.m_cmmSkipClick = false;
 	CMMStopTick();
 	CMMShowCursor( true );
 	if( this.m_cmmRoot )
@@ -985,6 +1175,7 @@ public function CMMBack()
 public function CMMMove( step : Int32 )
 {
 	var n : Int32;
+	CMMEndTyping( true );
 	if( this.m_cmmDepth == 1 )
 	{
 		n = Clamp( this.m_cmmSelMod + step, 0, Max( 0, this.m_cmmMods.Size() - 1 ) );
@@ -1004,7 +1195,12 @@ public function CMMMove( step : Int32 )
 @addMethod(PauseMenuGameController)
 public function CMMChange( step : Int32 )
 {
-	if( this.m_cmmDepth == 2 && this.m_cmmSelOpt < this.m_cmmOptions.Size() )
+	if( this.m_cmmTyping )
+	{
+		CMMEndTyping( true );
+		CMMRender();
+	}
+	else if( this.m_cmmDepth == 2 && this.m_cmmSelOpt < this.m_cmmOptions.Size() )
 	{
 		CMMStep( this.m_cmmSelOpt, step );
 		PlaySound( 'Button', 'OnPress' );
@@ -1034,7 +1230,18 @@ public function CMMChoose()
 	else if( this.m_cmmSelOpt < this.m_cmmOptions.Size() )
 	{
 		this.m_cmmHeld = 0;
-		CMMStep( this.m_cmmSelOpt, 1 );
+		if( this.m_cmmTyping )
+		{
+			CMMEndTyping( true );
+		}
+		else if( this.m_cmmOptions[ this.m_cmmSelOpt ].isSlider && CMMCanType() )
+		{
+			CMMStartTyping();
+		}
+		else
+		{
+			CMMStep( this.m_cmmSelOpt, 1 );
+		}
 	}
 	else
 	{
@@ -1045,6 +1252,15 @@ public function CMMChoose()
 	}
 	PlaySound( 'Button', 'OnPress' );
 	CMMRender();
+}
+
+// A controller on PC has nothing to type with, so there Select moves the slider one step instead.
+@addMethod(PauseMenuGameController)
+public function CMMCanType() : Bool
+{
+	var platform : String;
+	platform = GetPlatformShortName();
+	return !( platform == "windows" || platform == "windowsGDK" ) || GetPlayerControlledObject().PlayerLastUsedKBM();
 }
 
 // Row names are "m<row>" for the mod column. The option column has "o<row>" (label), "v<row>" (value),
@@ -1063,7 +1279,7 @@ public function CMMRowHover( e : inkPointerEvent )
 {
 	var isMod : Bool;
 	var row : Int32;
-	if( this.m_cmmDepth == 0 || this.m_cmmDrag )
+	if( this.m_cmmDepth == 0 || this.m_cmmDrag || this.m_cmmTyping )
 	{
 		return;
 	}
@@ -1115,6 +1331,10 @@ public function CMMRowClick( e : inkPointerEvent )
 	if( this.m_cmmDepth > 0 && this.m_cmmMouse && !( this.m_cmmDrag ) && e.IsAction( 'click' ) )
 	{
 		row = CMMRowOf( e, isMod );
+		if( this.m_cmmTyping && ( isMod || this.m_cmmOptTop + row != this.m_cmmSelOpt ) )
+		{
+			CMMEndTyping( true );
+		}
 		CMMPoint( row, isMod );
 		CMMChoose();
 		e.Handle();
@@ -1182,6 +1402,7 @@ public function CMMSpotPress( e : inkPointerEvent )
 	if( this.m_cmmDepth == 2 && this.m_cmmMouse && e.IsAction( 'click' ) )
 	{
 		this.m_cmmDrag = true;
+		CMMEndTyping( false );
 		PlaySound( 'Button', 'OnPress' );
 		CMMUseSpot( e );
 		e.Handle();
@@ -1333,7 +1554,19 @@ public function CMMRelease( e : inkPointerEvent )
 	{
 		this.m_cmmGuard.SetVisible( true );
 		PlaySound( 'Button', 'OnPress' );
-		CMMBack();
+		if( this.m_cmmTyping )
+		{
+			CMMEndTyping( false );
+			CMMRender();
+		}
+		else
+		{
+			CMMBack();
+		}
+	}
+	else if( this.m_cmmSkipClick && e.IsAction( 'click' ) )
+	{
+		this.m_cmmSkipClick = false;
 	}
 	else if( CMMIsChoose( e ) )
 	{
