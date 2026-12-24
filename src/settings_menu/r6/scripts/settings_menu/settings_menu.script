@@ -978,13 +978,13 @@ public function CMMRender()
 
 // ---- Typing a number ----
 
-// Consoles get their own on-screen keyboard. On PC the keys are read directly (CMMTypeKey).
+// Consoles get their own on-screen keyboard ("emporium" is Switch 2). On PC the keys are read directly (CMMTypeKey).
 @addMethod(PauseMenuGameController)
 public function CMMStartTyping()
 {
 	var platform : String;
 	platform = GetPlatformShortName();
-	if( platform == "xseriesx" || platform == "xseriess" || platform == "ps5" || platform == "ps5pro" )
+	if( platform == "xseriesx" || platform == "xseriess" || platform == "ps5" || platform == "ps5pro" || platform == "emporium" )
 	{
 		this.m_cmmTypeFact = this.m_cmmOptions[ this.m_cmmSelOpt ].fact;
 		Modio.OpenIMEDialog( CMMSliderText( this.m_cmmSelOpt ), this.m_cmmListener, 'OnCMMKeyboard', 12 );
@@ -1333,13 +1333,13 @@ public function CMMChoose()
 	CMMRender();
 }
 
-// A controller on PC has nothing to type with, so there Select moves the slider one step instead.
+// A controller on PC or Mac has nothing to type with, so there Select moves the slider one step instead.
 @addMethod(PauseMenuGameController)
 public function CMMCanType() : Bool
 {
 	var platform : String;
 	platform = GetPlatformShortName();
-	return !( platform == "windows" || platform == "windowsGDK" ) || GetPlayerControlledObject().PlayerLastUsedKBM();
+	return !( platform == "windows" || platform == "windowsGDK" || platform == "mac" ) || GetPlayerControlledObject().PlayerLastUsedKBM();
 }
 
 // Row names are "m<row>" for the mod column. The option column has "o<row>" (label), "v<row>" (value),
