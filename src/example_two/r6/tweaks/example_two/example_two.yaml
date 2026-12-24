@@ -1,0 +1,6 @@
+Debug.CW_ImmuneSystem.items:
+  - !append ExampleTwo
+
+ConsoleModSettings.ExampleTwo.name: Second Example
+ConsoleModSettings.ExampleTwo.options:
+  - "cmm_two_speed|Speed|Normal|Fast|Turbo|?Example option with three values"

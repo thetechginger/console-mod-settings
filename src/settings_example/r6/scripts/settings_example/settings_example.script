@@ -1,0 +1,50 @@
+// Example of a mod that supports Console Mod Settings.
+// It registers in r6/tweaks/settings_example/settings_example.yaml and reads its facts here. 0 is the default.
+
+class CMMExampleWelcome extends DelayCallback
+{
+	var player : weak< GameObject >;
+
+	public override function Call()
+	{
+		var msg : SimpleScreenMessage;
+		var quests : QuestsSystem;
+		var board : IBlackboard;
+		quests = GameInstance.GetQuestsSystem( player.GetGame() );
+		if( quests.GetFactStr( "cmm_example_welcome" ) != 0 )
+		{
+			return;
+		}
+		msg.isShown = true;
+		msg.duration = 6.0;
+		if( quests.GetFactStr( "cmm_example_text" ) == 0 )
+		{
+			msg.message = "Example mod loaded";
+		}
+		else
+		{
+			msg.message = "Example mod loaded. Change this under Mod Settings in the pause menu.";
+		}
+		board = GameInstance.GetBlackboardSystem( player.GetGame() ).Get( GetAllBlackboardDefs().UI_Notifications );
+		board.SetVariant( GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, msg, true );
+	}
+}
+
+// Hook: the body is the game's own GracePeriodAfterSpawn, plus the lines after it.
+@replaceMethod(PlayerPuppet)
+function GracePeriodAfterSpawn()
+{
+	var invisibilityDuration : Float;
+	var welcome : CMMExampleWelcome;
+	invisibilityDuration = TDB.GetFloat( T"player.stealth.durationOfGracePeriodAfterSpawn", -1.0 );
+	if( invisibilityDuration > 0.0 )
+	{
+		SetInvisible( true );
+		GameInstance.GetGodModeSystem( GetGame() ).AddGodMode( GetEntityID(), gameGodModeType.Invulnerable, 'GracePeriodAfterSpawn' );
+		GameInstance.GetDelaySystem( GetGame() ).CancelDelay( this.m_delayEndGracePeriodAfterSpawnEventID );
+		this.m_delayEndGracePeriodAfterSpawnEventID = GameInstance.GetDelaySystem( GetGame() ).DelayEvent( this, new EndGracePeriodAfterSpawn, invisibilityDuration );
+	}
+	welcome = new CMMExampleWelcome;
+	welcome.player = this;
+	GameInstance.GetDelaySystem( GetGame() ).DelayCallback( welcome, 20.0, false );
+}

@@ -1,0 +1,5 @@
+// Placeholder so this test mod has a script patch.
+@addMethod(PlayerPuppet)
+public function CMMExampleTwoMarker()
+{
+}

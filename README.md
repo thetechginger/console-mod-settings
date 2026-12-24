@@ -1,0 +1,30 @@
+# CMS: Console Mod Settings
+
+![CMS](cover.png)
+
+Configure settings for mods from an ingame menu. CMS adds a **Mod Settings** button to the Cyberpunk 2077 pause menu. Mods that support it get their own page there, so console players can change options in game and mod authors don't have to build a menu.
+
+Project page: see `docs/` (GitHub Pages).
+
+## Layout
+- `src/settings_menu/` the menu itself (redscript).
+- `src/settings_example/`, `src/example_two/` example mods that use it.
+- `AUTHORS.md` how a mod adds support (one tweak file, no menu code).
+- `build.sh` (run from the repo root) compiles the scripts with REDmod and converts tweak YAML to JSON.
+- `install.sh` installs for local testing with the Steam launch option `-LoadScriptMods`. `--check` and `--remove` are available.
+- `fake_mods.sh` adds 30 pretend mods to test scrolling. `--remove` deletes them.
+- `docs/` the project page.
+
+## Controls
+| Action | Controller | Keyboard / mouse |
+|---|---|---|
+| Move | D-pad up/down | Arrow keys, mouse wheel |
+| Open a mod / next value | A | Enter, click |
+| Change a value | D-pad left/right | Arrow left/right |
+| Back | B | Esc |
+
+## For mod authors
+See [AUTHORS.md](AUTHORS.md).
+
+## Status
+Work in progress. Not affiliated with or endorsed by CD PROJEKT RED.

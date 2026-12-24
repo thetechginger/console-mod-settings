@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMS: Console Mod Settings for Cyberpunk 2077</title>
+<meta name="description" content="Configure settings for mods from an ingame menu. A Mod Settings button on the Cyberpunk 2077 pause screen, built for console mods.">
+<meta property="og:title" content="CMS: Console Mod Settings">
+<meta property="og:description" content="Configure settings for mods from an ingame menu.">
+<meta property="og:image" content="cover.png">
+<style>
+:root{--bg:#0a0a10;--panel:#12121c;--cy:#5ef6ff;--red:#ff6a6a;--yel:#ffd60a;--dim:#9aa0b4}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:#e6e8f0;font:17px/1.65 "Rajdhani","Segoe UI",system-ui,sans-serif}
+a{color:var(--cy)}
+header{position:sticky;top:0;z-index:5;background:rgba(10,10,16,.92);backdrop-filter:blur(6px);border-bottom:1px solid #1d2a33}
+nav{max-width:1000px;margin:auto;padding:12px 20px;display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+nav b{color:var(--cy);letter-spacing:.14em;margin-right:auto}
+nav a{color:var(--dim);text-decoration:none;text-transform:uppercase;font-size:14px;letter-spacing:.1em}
+nav a:hover{color:var(--cy)}
+main{max-width:1000px;margin:auto;padding:0 20px 80px}
+.hero{padding:44px 0 20px}
+.hero img{width:100%;border:1px solid #23414a;box-shadow:0 0 40px rgba(94,246,255,.12)}
+h1{font-size:clamp(30px,5vw,52px);letter-spacing:.06em;color:var(--cy);margin:28px 0 6px;text-transform:uppercase}
+.tag{font-size:22px;color:var(--yel);margin:0 0 20px}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin:22px 0}
+.btn{display:inline-block;padding:11px 22px;border:1px solid var(--cy);color:var(--cy);text-decoration:none;text-transform:uppercase;letter-spacing:.12em;font-weight:600}
+.btn:hover{background:var(--cy);color:#001417}
+.btn.off{border-color:#3a3f52;color:#6d7388;pointer-events:none}
+h2{color:var(--cy);text-transform:uppercase;letter-spacing:.12em;border-bottom:1px solid #1d2a33;padding-bottom:8px;margin-top:56px}
+h3{color:var(--red);margin-bottom:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid #1d2a33;padding:6px 18px 14px}
+pre{background:#07070c;border:1px solid #1d2a33;border-left:3px solid var(--cy);padding:14px 16px;overflow:auto;font:14px/1.5 ui-monospace,Consolas,monospace;color:#cfe}
+code{font-family:ui-monospace,Consolas,monospace;color:var(--yel);font-size:.92em}
+pre code{color:inherit}
+table{border-collapse:collapse;width:100%}
+td,th{border-bottom:1px solid #1d2a33;padding:8px 10px;text-align:left}
+th{color:var(--red);text-transform:uppercase;font-size:14px;letter-spacing:.1em}
+.note{background:#1a1612;border-left:3px solid var(--yel);padding:10px 16px;margin:18px 0}
+footer{border-top:1px solid #1d2a33;color:var(--dim);text-align:center;padding:26px 20px;font-size:14px}
+</style>
+</head>
+<body>
+<header><nav>
+<b>CMS</b>
+<a href="#players">Players</a><a href="#authors">Mod authors</a><a href="#faq">FAQ</a>
+</nav></header>
+<main>
+
+<section class="hero">
+<img src="cover.png" alt="CMS: Console Mod Settings">
+<h1>Console Mod Settings</h1>
+<p class="tag">Configure settings for mods from an ingame menu.</p>
+<p>Console mods can't ship their own settings screens. CMS adds one <strong>Mod Settings</strong> button to the pause menu. Every mod that supports it gets its own page there, so players change options in game and mod authors don't have to build a menu.</p>
+<div class="btns">
+<a class="btn off" href="#">Download on mod.io (link coming)</a>
+<a class="btn" href="#authors">Add CMS to your mod</a>
+</div>
+</section>
+
+<h2>What you get</h2>
+<div class="grid">
+<div class="card"><h3>One menu for every mod</h3><p>A full-screen list of supported mods on the left, the selected mod's options on the right.</p></div>
+<div class="card"><h3>Saved with your game</h3><p>Settings are stored as quest facts, so they live in your save like any other progress.</p></div>
+<div class="card"><h3>Keyboard, mouse or pad</h3><p>Move, change values, go back and scroll with any input the game supports.</p></div>
+<div class="card"><h3>Handles long lists</h3><p>Mods are sorted by name and the lists scroll. Long names scroll sideways.</p></div>
+<div class="card"><h3>Descriptions and reset</h3><p>Each option can show a short description. Every mod page ends with <em>Reset to defaults</em>.</p></div>
+<div class="card"><h3>Console friendly</h3><p>Only game scripts and a tweak file. It passes the Xbox Series X|S validation of the REDmod tools.</p></div>
+</div>
+
+<h2 id="players">For players</h2>
+<h3>Use it</h3>
+<ol>
+<li>Install CMS and the mods you want that list it as a requirement.</li>
+<li>Open the pause menu and choose <strong>Mod Settings</strong>.</li>
+<li>Pick a mod on the left, then change its options on the right.</li>
+</ol>
+<table>
+<tr><th>Action</th><th>Controller</th><th>Keyboard / mouse</th></tr>
+<tr><td>Move</td><td>D-pad up / down</td><td>Arrow keys or mouse wheel</td></tr>
+<tr><td>Open a mod, or next value</td><td>A</td><td>Enter or click</td></tr>
+<tr><td>Change a value</td><td>D-pad left / right</td><td>Arrow left / right</td></tr>
+<tr><td>Go back</td><td>B</td><td>Esc</td></tr>
+</table>
+<div class="note">A mod only appears here if its author added CMS support. Mods without it keep working with their default settings.</div>
+
+<h2 id="authors">For mod authors</h2>
+<p>Your mod gets a page in the menu with one tweak file. You never edit or compile the menu.</p>
+
+<h3>1. Register your mod</h3>
+<p><code>r6/tweaks/YourMod/YourMod.yaml</code></p>
+<pre><code>Debug.CW_ImmuneSystem.items:
+  - !append YourMod
+
+ConsoleModSettings.YourMod.name: Your Mod Name
+ConsoleModSettings.YourMod.options:
+  - "yourmod_speed|Speed|Normal|Fast|Turbo|?How fast it runs"
+  - "yourmod_hud|Show HUD|On|Off"</code></pre>
+<p>Each option is <code>fact|Label|Value 1|Value 2|...</code> with at least two values. End an entry with <code>|?Description</code> to show a description while it is selected. Use a unique id and start every fact name with it. Don't use <code>|</code> inside text.</p>
+<div class="note">Keep <code>Debug.CW_ImmuneSystem.items</code> exactly as written. It is an empty list already in the game, and <code>!append</code> only works on lists the game already has.</div>
+
+<h3>2. Read the value in your script</h3>
+<pre><code>var speed : Int32;
+speed = GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "yourmod_speed" );
+// 0 = Normal (default), 1 = Fast, 2 = Turbo</code></pre>
+<p>The number is the position in the list, starting at 0. A player who never opened the menu gets 0, so <strong>put your default first</strong>.</p>
+
+<h3>3. Tell players</h3>
+<p>List Console Mod Settings as a requirement in your mod's description. Without it your mod still runs with its defaults.</p>
+
+<h2 id="faq">FAQ</h2>
+<h3>Does it work on PC?</h3>
+<p>It is built for console mods, but the same files load on PC with the game's script mods enabled.</p>
+<h3>Does it replace my mod's own settings?</h3>
+<p>No. It gives console players a way to change settings that mods with their own menu can't offer there.</p>
+<h3>Will it conflict with other mods?</h3>
+<p>It changes the pause menu's item list and the pause menu's Back handling, so another mod that replaces those same functions can conflict with it.</p>
+<h3>Where are settings saved?</h3>
+<p>In your save, as quest facts.</p>
+
+</main>
+<footer>CMS: Console Mod Settings. Not affiliated with or endorsed by CD PROJEKT RED.</footer>
+</body>
+</html>

@@ -1,0 +1,833 @@
+// Console Mod Settings: a "Mod Settings" button on the pause menu.
+// Mods register with one tweak file (see AUTHORS.md); this script never needs editing to add a mod.
+// Settings are quest facts, saved with the game. Fact 0 (never set) is always the first value, the mod's default.
+// The menu is drawn by this script as a full-screen overlay: mod list on the left, the selected mod's options on the right.
+
+class CMMOption
+{
+	var fact : String;
+	var label : String;
+	var help : String;
+	var values : array< String >;
+}
+
+// Callbacks are looked up by name, and names added with @addMethod are rewritten by the compiler.
+// So they live in a plain class of their own.
+class CMMListener extends IScriptable
+{
+	var menu : weak< PauseMenuGameController >;
+
+	protected event OnCMMItemActivated( index : Int32, target : ListItemController )
+	{
+		menu.CMMActivated( index, target );
+	}
+
+	protected event OnCMMPress( e : inkPointerEvent )
+	{
+		menu.CMMPress( e );
+	}
+
+	protected event OnCMMRelease( e : inkPointerEvent )
+	{
+		menu.CMMRelease( e );
+	}
+
+	protected event OnCMMRowHover( e : inkPointerEvent )
+	{
+		menu.CMMRowHover( e );
+	}
+
+	protected event OnCMMRowClick( e : inkPointerEvent )
+	{
+		menu.CMMRowClick( e );
+	}
+
+	protected event OnCMMWheel( e : inkPointerEvent )
+	{
+		menu.CMMWheel( e );
+	}
+}
+
+@addField(PauseMenuGameController)
+var m_cmmListener : CMMListener;
+
+@addField(PauseMenuGameController)
+var m_cmmDepth : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmMod : String;
+
+@addField(PauseMenuGameController)
+var m_cmmMods : array< String >;
+
+@addField(PauseMenuGameController)
+var m_cmmNames : array< String >;
+
+@addField(PauseMenuGameController)
+var m_cmmOptions : array< CMMOption >;
+
+@addField(PauseMenuGameController)
+var m_cmmSelMod : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmModTop : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmSelOpt : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmOptTop : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmRoot : inkCanvas;
+
+@addField(PauseMenuGameController)
+var m_cmmModRows : array< inkText >;
+
+@addField(PauseMenuGameController)
+var m_cmmOptLabels : array< inkText >;
+
+@addField(PauseMenuGameController)
+var m_cmmOptValues : array< inkText >;
+
+@addField(PauseMenuGameController)
+var m_cmmCurMod : inkRectangle;
+
+@addField(PauseMenuGameController)
+var m_cmmCurOpt : inkRectangle;
+
+@addField(PauseMenuGameController)
+var m_cmmModHeader : inkText;
+
+@addField(PauseMenuGameController)
+var m_cmmOptHeader : inkText;
+
+@addField(PauseMenuGameController)
+var m_cmmDesc : inkText;
+
+// A hidden marker. The game also reads Back after we have handled it, and would close the whole pause menu.
+// The marker tells the game's own Back handler to skip that one press.
+@addField(PauseMenuGameController)
+var m_cmmGuard : inkRectangle;
+
+@addMethod(PauseMenuGameController)
+public function CMMQuests() : QuestsSystem
+{
+	return GameInstance.GetQuestsSystem( GetPlayerControlledObject().GetGame() );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMSetDepth( depth : Int32 )
+{
+	this.m_cmmDepth = depth;
+}
+
+// Mods register by appending to Debug.CW_ImmuneSystem.items, an empty developer list in the game's own data.
+// !append only works on a list the game already has. Only ids with a name are listed, sorted by name.
+@addMethod(PauseMenuGameController)
+public function CMMLoadMods()
+{
+	var ids : array< String >;
+	var name : String;
+	var i : Int32;
+	var j : Int32;
+	ids = TweakDBInterface.GetStringArray( T"Debug.CW_ImmuneSystem.items" );
+	this.m_cmmMods.Clear();
+	this.m_cmmNames.Clear();
+	for( i = 0; i < ids.Size(); i += 1 )
+	{
+		name = TweakDBInterface.GetString( TDBID.Create( "ConsoleModSettings." + ids[ i ] + ".name" ), "" );
+		if( name != "" )
+		{
+			j = 0;
+			while( j < this.m_cmmNames.Size() && UnicodeStringLessThan( this.m_cmmNames[ j ], name ) )
+			{
+				j += 1;
+			}
+			this.m_cmmNames.Insert( j, name );
+			this.m_cmmMods.Insert( j, ids[ i ] );
+		}
+	}
+}
+
+// Each entry is "fact_name|Label|Value 1|Value 2|...", optionally ending in "|?Description".
+// Entries with fewer than two values are skipped.
+@addMethod(PauseMenuGameController)
+public function CMMLoadOptions()
+{
+	var entries : array< String >;
+	var parts : array< String >;
+	var option : CMMOption;
+	var i : Int32;
+	var j : Int32;
+	this.m_cmmOptions.Clear();
+	entries = TweakDBInterface.GetStringArray( TDBID.Create( "ConsoleModSettings." + this.m_cmmMod + ".options" ) );
+	for( i = 0; i < entries.Size(); i += 1 )
+	{
+		parts = StrSplit( entries[ i ], "|" );
+		if( parts.Size() >= 4 )
+		{
+			option = new CMMOption;
+			option.fact = parts[ 0 ];
+			option.label = parts[ 1 ];
+			for( j = 2; j < parts.Size(); j += 1 )
+			{
+				if( StrFindFirst( parts[ j ], "?" ) == 0 )
+				{
+					option.help = StrAfterFirst( parts[ j ], "?" );
+				}
+				else
+				{
+					option.values.PushBack( parts[ j ] );
+				}
+			}
+			if( option.values.Size() >= 2 )
+			{
+				this.m_cmmOptions.PushBack( option );
+			}
+		}
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMValue( i : Int32 ) : Int32
+{
+	var value : Int32;
+	value = CMMQuests().GetFactStr( this.m_cmmOptions[ i ].fact );
+	if( value < 0 || value >= this.m_cmmOptions[ i ].values.Size() )
+	{
+		value = 0;
+	}
+	return value;
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMStep( i : Int32, step : Int32 )
+{
+	var value : Int32;
+	var size : Int32;
+	size = this.m_cmmOptions[ i ].values.Size();
+	value = CMMValue( i ) + step;
+	if( value >= size )
+	{
+		value = 0;
+	}
+	if( value < 0 )
+	{
+		value = size - 1;
+	}
+	CMMQuests().SetFactStr( this.m_cmmOptions[ i ].fact, value );
+}
+
+// ---- Drawing ----
+
+@addMethod(PauseMenuGameController)
+public function CMMColor( r : Uint8, g : Uint8, b : Uint8, a : Uint8 ) : Color
+{
+	var c : Color;
+	c.Red = r;
+	c.Green = g;
+	c.Blue = b;
+	c.Alpha = a;
+	return c;
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMRect( nm : String, x : Float, y : Float, w : Float, h : Float, color : Color ) : inkRectangle
+{
+	var r : inkRectangle;
+	r = new inkRectangle;
+	r.SetName( StringToName( nm ) );
+	r.SetAnchor( inkEAnchor.TopLeft );
+	r.SetMargin( x, y, 0.0, 0.0 );
+	r.SetSize( w, h );
+	r.SetTintColor( color );
+	r.Reparent( this.m_cmmRoot );
+	return r;
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMText( nm : String, x : Float, y : Float, w : Float, h : Float, size : Int32, color : Color ) : inkText
+{
+	var t : inkText;
+	t = new inkText;
+	t.SetName( StringToName( nm ) );
+	t.SetFontFamily( "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily" );
+	t.SetFontStyle( 'Regular' );
+	t.SetFontSize( size );
+	t.SetTintColor( color );
+	t.SetAnchor( inkEAnchor.TopLeft );
+	t.SetMargin( x, y, 0.0, 0.0 );
+	t.SetFitToContent( false );
+	t.SetSize( w, h );
+	t.Reparent( this.m_cmmRoot );
+	return t;
+}
+
+// Twelve rows per column. Built once, then reused.
+@addMethod(PauseMenuGameController)
+public function CMMBuild()
+{
+	var i : Int32;
+	var t : inkText;
+	var bg : inkRectangle;
+	if( this.m_cmmRoot )
+	{
+		return;
+	}
+	this.m_cmmRoot = new inkCanvas;
+	this.m_cmmRoot.SetName( 'cmm_root' );
+	this.m_cmmRoot.SetAnchor( inkEAnchor.Fill );
+	this.m_cmmRoot.Reparent( GetRootCompoundWidget() );
+	bg = CMMRect( "cmm_bg", 0.0, 0.0, 3840.0, 2160.0, CMMColor( 8, 8, 14, 250 ) );
+	bg.SetInteractive( true );
+	bg.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
+	CMMRect( "cmm_line", 200.0, 230.0, 3440.0, 4.0, CMMColor( 94, 246, 255, 255 ) );
+	CMMText( "cmm_title", 200.0, 100.0, 3000.0, 110.0, 88, CMMColor( 94, 246, 255, 255 ) ).SetText( "CONSOLE MOD SETTINGS" );
+	this.m_cmmModHeader = CMMText( "cmm_mh", 200.0, 260.0, 1100.0, 60.0, 40, CMMColor( 180, 90, 90, 255 ) );
+	this.m_cmmOptHeader = CMMText( "cmm_oh", 1500.0, 260.0, 1900.0, 60.0, 40, CMMColor( 180, 90, 90, 255 ) );
+	CMMRect( "cmm_div", 1380.0, 340.0, 3.0, 1380.0, CMMColor( 94, 246, 255, 90 ) );
+	this.m_cmmCurMod = CMMRect( "cmm_cm", 180.0, 340.0, 1160.0, 100.0, CMMColor( 94, 246, 255, 60 ) );
+	this.m_cmmCurOpt = CMMRect( "cmm_co", 1440.0, 340.0, 2200.0, 100.0, CMMColor( 94, 246, 255, 60 ) );
+	for( i = 0; i < 12; i += 1 )
+	{
+		t = CMMText( "m" + IntToString( i ), 220.0, 350.0 + 115.0 * ( ( Float )( i ) ), 1100.0, 90.0, 56, CMMColor( 255, 106, 106, 255 ) );
+		t.SetInteractive( true );
+		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
+		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
+		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
+		t.textOverflowPolicy = textOverflowPolicy.DotsEnd;
+		this.m_cmmModRows.PushBack( t );
+		t = CMMText( "o" + IntToString( i ), 1480.0, 350.0 + 115.0 * ( ( Float )( i ) ), 1300.0, 90.0, 56, CMMColor( 255, 106, 106, 255 ) );
+		t.SetInteractive( true );
+		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
+		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
+		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
+		t.textOverflowPolicy = textOverflowPolicy.DotsEnd;
+		this.m_cmmOptLabels.PushBack( t );
+		t = CMMText( "v" + IntToString( i ), 2800.0, 350.0 + 115.0 * ( ( Float )( i ) ), 800.0, 90.0, 56, CMMColor( 255, 214, 10, 255 ) );
+		this.m_cmmOptValues.PushBack( t );
+	}
+	CMMRect( "cmm_div2", 200.0, 1780.0, 3440.0, 3.0, CMMColor( 94, 246, 255, 90 ) );
+	this.m_cmmDesc = CMMText( "cmm_desc", 200.0, 1810.0, 3440.0, 150.0, 46, CMMColor( 94, 246, 255, 255 ) );
+	this.m_cmmDesc.SetWrappingAtPosition( 3400.0 );
+	CMMText( "cmm_hint", 200.0, 2000.0, 3440.0, 60.0, 38, CMMColor( 180, 90, 90, 255 ) ).SetText( "UP / DOWN  move      LEFT / RIGHT  change value      SELECT  choose      BACK  go back" );
+	this.m_cmmGuard = CMMRect( "cmm_guard", 0.0, 0.0, 1.0, 1.0, CMMColor( 0, 0, 0, 0 ) );
+	this.m_cmmGuard.SetVisible( false );
+	this.m_cmmRoot.SetVisible( false );
+}
+
+// Long names end in dots, except the highlighted one, which scrolls sideways like an old radio display.
+@addMethod(PauseMenuGameController)
+public function CMMMarquee( t : inkText, on : Bool )
+{
+	if( on )
+	{
+		t.textOverflowPolicy = textOverflowPolicy.AutoScroll;
+		t.SetScrollTextSpeed( 0.25 );
+		t.EnableAutoScroll( true );
+	}
+	else
+	{
+		t.EnableAutoScroll( false );
+		t.textOverflowPolicy = textOverflowPolicy.DotsEnd;
+	}
+}
+
+@addField(PauseMenuGameController)
+var m_cmmHidden : array< Bool >;
+
+// Hides everything else on the pause screen (so nothing under the menu can be highlighted), and brings it back on close.
+@addMethod(PauseMenuGameController)
+public function CMMHideOthers()
+{
+	var root : inkCompoundWidget;
+	var w : weak< inkWidget >;
+	var i : Int32;
+	root = GetRootCompoundWidget();
+	this.m_cmmHidden.Clear();
+	for( i = 0; i < root.GetNumChildren(); i += 1 )
+	{
+		w = root.GetWidgetByIndex( i );
+		this.m_cmmHidden.PushBack( w.IsVisible() );
+		if( w.GetName() != 'cmm_root' )
+		{
+			w.SetVisible( false );
+		}
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMShowOthers()
+{
+	var root : inkCompoundWidget;
+	var i : Int32;
+	root = GetRootCompoundWidget();
+	for( i = 0; i < this.m_cmmHidden.Size() && i < root.GetNumChildren(); i += 1 )
+	{
+		if( root.GetWidgetByIndex( i ).GetName() != 'cmm_root' )
+		{
+			root.GetWidgetByIndex( i ).SetVisible( this.m_cmmHidden[ i ] );
+		}
+	}
+	this.m_cmmHidden.Clear();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMOptCount() : Int32
+{
+	if( this.m_cmmOptions.Size() == 0 )
+	{
+		return 0;
+	}
+	return this.m_cmmOptions.Size() + 1;
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMFixTop( sel : Int32, top : Int32 ) : Int32
+{
+	if( sel < top )
+	{
+		top = sel;
+	}
+	if( sel >= top + 12 )
+	{
+		top = sel - 11;
+	}
+	return Max( 0, top );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMRender()
+{
+	var i : Int32;
+	var idx : Int32;
+	var text : String;
+	var focusMod : Bool;
+	var bright : Color;
+	var dim : Color;
+	var normal : Color;
+	var count : Int32;
+	focusMod = this.m_cmmDepth == 1;
+	bright = CMMColor( 94, 246, 255, 255 );
+	dim = CMMColor( 255, 214, 10, 255 );
+	normal = CMMColor( 255, 106, 106, 255 );
+	this.m_cmmModTop = CMMFixTop( this.m_cmmSelMod, this.m_cmmModTop );
+	this.m_cmmOptTop = CMMFixTop( this.m_cmmSelOpt, this.m_cmmOptTop );
+	if( this.m_cmmMods.Size() == 0 )
+	{
+		this.m_cmmModHeader.SetText( "NO MODS INSTALLED" );
+	}
+	else
+	{
+		this.m_cmmModHeader.SetText( "MODS  " + IntToString( this.m_cmmSelMod + 1 ) + " / " + IntToString( this.m_cmmMods.Size() ) );
+	}
+	if( this.m_cmmMods.Size() > 0 )
+	{
+		this.m_cmmOptHeader.SetText( "OPTIONS  -  " + this.m_cmmNames[ this.m_cmmSelMod ] );
+	}
+	else
+	{
+		this.m_cmmOptHeader.SetText( "" );
+	}
+	for( i = 0; i < 12; i += 1 )
+	{
+		idx = this.m_cmmModTop + i;
+		this.m_cmmModRows[ i ].SetVisible( idx < this.m_cmmMods.Size() );
+		if( idx < this.m_cmmMods.Size() )
+		{
+			this.m_cmmModRows[ i ].SetText( this.m_cmmNames[ idx ] );
+			this.m_cmmModRows[ i ].SetTintColor( ( idx == this.m_cmmSelMod ) ? ( focusMod ? bright : dim ) : normal );
+			CMMMarquee( this.m_cmmModRows[ i ], idx == this.m_cmmSelMod );
+		}
+		idx = this.m_cmmOptTop + i;
+		count = CMMOptCount();
+		this.m_cmmOptLabels[ i ].SetVisible( idx < count );
+		this.m_cmmOptValues[ i ].SetVisible( idx < count );
+		if( idx < this.m_cmmOptions.Size() )
+		{
+			this.m_cmmOptLabels[ i ].SetText( this.m_cmmOptions[ idx ].label );
+			this.m_cmmOptValues[ i ].SetText( "<  " + this.m_cmmOptions[ idx ].values[ CMMValue( idx ) ] + "  >" );
+		}
+		else if( idx == this.m_cmmOptions.Size() && count > 0 )
+		{
+			this.m_cmmOptLabels[ i ].SetText( "Reset to defaults" );
+			this.m_cmmOptValues[ i ].SetText( "" );
+		}
+		if( idx < count )
+		{
+			this.m_cmmOptLabels[ i ].SetTintColor( ( idx == this.m_cmmSelOpt && !( focusMod ) ) ? bright : normal );
+			CMMMarquee( this.m_cmmOptLabels[ i ], idx == this.m_cmmSelOpt && !( focusMod ) );
+			this.m_cmmOptValues[ i ].SetTintColor( ( idx == this.m_cmmSelOpt && !( focusMod ) ) ? bright : dim );
+		}
+	}
+	this.m_cmmCurMod.SetVisible( this.m_cmmMods.Size() > 0 );
+	this.m_cmmCurMod.SetMargin( 180.0, 340.0 + 115.0 * ( ( Float )( this.m_cmmSelMod - this.m_cmmModTop ) ), 0.0, 0.0 );
+	this.m_cmmCurMod.SetOpacity( focusMod ? 0.22 : 0.10 );
+	this.m_cmmCurOpt.SetVisible( !( focusMod ) && CMMOptCount() > 0 );
+	this.m_cmmCurOpt.SetOpacity( 0.22 );
+	this.m_cmmCurOpt.SetMargin( 1440.0, 340.0 + 115.0 * ( ( Float )( this.m_cmmSelOpt - this.m_cmmOptTop ) ), 0.0, 0.0 );
+	text = "";
+	if( !( focusMod ) && this.m_cmmSelOpt < this.m_cmmOptions.Size() )
+	{
+		text = this.m_cmmOptions[ this.m_cmmSelOpt ].help;
+	}
+	this.m_cmmDesc.SetText( text );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMSelectMod( index : Int32 )
+{
+	this.m_cmmSelMod = index;
+	this.m_cmmSelOpt = 0;
+	this.m_cmmOptTop = 0;
+	this.m_cmmMod = this.m_cmmMods[ index ];
+	CMMLoadOptions();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMOpen()
+{
+	CMMBuild();
+	CMMLoadMods();
+	this.m_cmmMod = "";
+	this.m_cmmOptions.Clear();
+	this.m_cmmModTop = 0;
+	this.m_cmmSelOpt = 0;
+	this.m_cmmOptTop = 0;
+	this.m_cmmSelMod = 0;
+	if( this.m_cmmMods.Size() > 0 )
+	{
+		CMMSelectMod( 0 );
+	}
+	CMMSetDepth( 1 );
+	CMMHideOthers();
+	this.m_cmmRoot.SetVisible( true );
+	CMMRender();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMClose()
+{
+	CMMSetDepth( 0 );
+	if( this.m_cmmRoot )
+	{
+		this.m_cmmRoot.SetVisible( false );
+	}
+	CMMShowOthers();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMBack()
+{
+	if( this.m_cmmDepth == 2 )
+	{
+		CMMSetDepth( 1 );
+		CMMRender();
+	}
+	else
+	{
+		CMMClose();
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMMove( step : Int32 )
+{
+	var n : Int32;
+	if( this.m_cmmDepth == 1 )
+	{
+		n = Clamp( this.m_cmmSelMod + step, 0, Max( 0, this.m_cmmMods.Size() - 1 ) );
+		if( n != this.m_cmmSelMod && this.m_cmmMods.Size() > 0 )
+		{
+			CMMSelectMod( n );
+		}
+	}
+	else
+	{
+		this.m_cmmSelOpt = Clamp( this.m_cmmSelOpt + step, 0, Max( 0, CMMOptCount() - 1 ) );
+	}
+	PlaySound( 'Button', 'OnHover' );
+	CMMRender();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMChange( step : Int32 )
+{
+	if( this.m_cmmDepth == 2 && this.m_cmmSelOpt < this.m_cmmOptions.Size() )
+	{
+		CMMStep( this.m_cmmSelOpt, step );
+		PlaySound( 'Button', 'OnPress' );
+		CMMRender();
+	}
+	else if( this.m_cmmDepth == 1 && step > 0 )
+	{
+		CMMChoose();
+	}
+	else if( this.m_cmmDepth == 2 && step < 0 )
+	{
+		CMMBack();
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMChoose()
+{
+	var i : Int32;
+	if( this.m_cmmDepth == 1 )
+	{
+		if( CMMOptCount() > 0 )
+		{
+			CMMSetDepth( 2 );
+		}
+	}
+	else if( this.m_cmmSelOpt < this.m_cmmOptions.Size() )
+	{
+		CMMStep( this.m_cmmSelOpt, 1 );
+	}
+	else
+	{
+		for( i = 0; i < this.m_cmmOptions.Size(); i += 1 )
+		{
+			CMMQuests().SetFactStr( this.m_cmmOptions[ i ].fact, 0 );
+		}
+	}
+	PlaySound( 'Button', 'OnPress' );
+	CMMRender();
+}
+
+// Row names are "m<row>" for the mod column and "o<row>" for the option column.
+@addMethod(PauseMenuGameController)
+public function CMMRowOf( e : inkPointerEvent, out isMod : Bool ) : Int32
+{
+	var nm : String;
+	nm = NameToString( e.GetCurrentTarget().GetName() );
+	isMod = StrBeginsWith( nm, "m" );
+	return StringToInt( StrMid( nm, 1 ), 0 );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMRowHover( e : inkPointerEvent )
+{
+	var isMod : Bool;
+	var row : Int32;
+	if( this.m_cmmDepth == 0 )
+	{
+		return;
+	}
+	row = CMMRowOf( e, isMod );
+	if( isMod && this.m_cmmModTop + row < this.m_cmmMods.Size() )
+	{
+		CMMSetDepth( 1 );
+		if( this.m_cmmModTop + row != this.m_cmmSelMod )
+		{
+			CMMSelectMod( this.m_cmmModTop + row );
+		}
+	}
+	else if( !( isMod ) && this.m_cmmOptTop + row < CMMOptCount() )
+	{
+		CMMSetDepth( 2 );
+		this.m_cmmSelOpt = this.m_cmmOptTop + row;
+	}
+	CMMRender();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMRowClick( e : inkPointerEvent )
+{
+	if( this.m_cmmDepth > 0 && e.IsAction( 'click' ) )
+	{
+		CMMRowHover( e );
+		CMMChoose();
+		e.Handle();
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMWheel( e : inkPointerEvent )
+{
+	if( this.m_cmmDepth > 0 && e.IsAction( 'mouse_wheel' ) )
+	{
+		CMMMove( ( e.GetAxisData() > 0.0 ) ? -1 : 1 );
+		e.Handle();
+	}
+}
+
+// Keyboard and controller. The menu list underneath is hidden, so the game has nothing to move.
+@addMethod(PauseMenuGameController)
+public function CMMIsBack( e : inkPointerEvent ) : Bool
+{
+	return e.IsAction( 'back' ) || e.IsAction( 'toggle_menu' ) || e.IsAction( 'pause_menu' ) || e.IsAction( 'OpenPauseMenu' );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMPress( e : inkPointerEvent )
+{
+	if( this.m_cmmGuard )
+	{
+		this.m_cmmGuard.SetVisible( false );
+	}
+	if( this.m_cmmDepth == 0 )
+	{
+		return;
+	}
+	if( e.IsAction( 'navigate_up' ) )
+	{
+		CMMMove( -1 );
+	}
+	else if( e.IsAction( 'navigate_down' ) )
+	{
+		CMMMove( 1 );
+	}
+	else if( e.IsAction( 'navigate_left' ) )
+	{
+		CMMChange( -1 );
+	}
+	else if( e.IsAction( 'navigate_right' ) )
+	{
+		CMMChange( 1 );
+	}
+	else if( !( e.IsAction( 'select' ) ) && !( CMMIsBack( e ) ) )
+	{
+		return;
+	}
+	e.Handle();
+	e.Consume();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMRelease( e : inkPointerEvent )
+{
+	if( this.m_cmmDepth == 0 )
+	{
+		return;
+	}
+	if( CMMIsBack( e ) )
+	{
+		this.m_cmmGuard.SetVisible( true );
+		PlaySound( 'Button', 'OnPress' );
+		CMMBack();
+	}
+	else if( e.IsAction( 'select' ) )
+	{
+		CMMChoose();
+	}
+	else if( !( e.IsAction( 'navigate_up' ) || e.IsAction( 'navigate_down' ) || e.IsAction( 'navigate_left' ) || e.IsAction( 'navigate_right' ) ) )
+	{
+		return;
+	}
+	e.Handle();
+	e.Consume();
+}
+
+// The game's Back handler. If our screen just handled this press, skip it. Otherwise it is the original code.
+@addMethod(MenuScenario_PauseMenu)
+public function CMMTakeGuard() : Bool
+{
+	var root : weak< inkCompoundWidget >;
+	var mine : weak< inkCompoundWidget >;
+	var i : Int32;
+	var j : Int32;
+	root = ( ( inkCompoundWidget )( GetMenusState().GetMenu( 'pause_menu' ) ) );
+	if( !( root ) )
+	{
+		return false;
+	}
+	for( i = 0; i < root.GetNumChildren(); i += 1 )
+	{
+		if( root.GetWidgetByIndex( i ).GetName() == 'cmm_root' )
+		{
+			mine = ( ( inkCompoundWidget )( root.GetWidgetByIndex( i ) ) );
+			for( j = 0; j < mine.GetNumChildren(); j += 1 )
+			{
+				if( mine.GetWidgetByIndex( j ).GetName() == 'cmm_guard' && mine.GetWidgetByIndex( j ).IsVisible() )
+				{
+					mine.GetWidgetByIndex( j ).SetVisible( false );
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+@replaceMethod(MenuScenario_PauseMenu)
+function GoBack( forceCloseSettings : Bool )
+{
+	var menuState : weak< inkMenusState >;
+	if( this.CMMTakeGuard() )
+	{
+		return;
+	}
+	menuState = this.GetMenusState();
+	if( this.m_prevMenuName != '' )
+	{
+		this.SwitchMenu( this.m_prevMenuName );
+		this.m_prevMenuName = '';
+	}
+	else if( this.m_currMenuName == 'settings_main' && !( forceCloseSettings ) )
+	{
+		menuState.DispatchEvent( this.m_currMenuName, 'OnBack' );
+	}
+	else if( this.m_currMenuName != 'pause_menu' )
+	{
+		this.SwitchMenu( 'pause_menu' );
+	}
+	else
+	{
+		this.GotoIdleState();
+	}
+}
+
+// The list item "Mod Settings" opens the screen. Runs after the game's own handler.
+@addMethod(PauseMenuGameController)
+public function CMMActivated( index : Int32, target : ListItemController )
+{
+	var data : PauseMenuListItemData;
+	data = ( ( PauseMenuListItemData )( target.GetData() ) );
+	if( data.eventName == 'OnCMMOpen' )
+	{
+		CMMOpen();
+	}
+}
+
+// The game's own list, plus the hook and the "Mod Settings" line.
+@replaceMethod(PauseMenuGameController)
+function PopulateMenuItemList()
+{
+	var select : String;
+	if( !( this.m_cmmListener ) )
+	{
+		this.m_cmmListener = new CMMListener;
+		this.m_cmmListener.menu = this;
+		this.m_menuListController.RegisterToCallback( 'OnItemActivated', this.m_cmmListener, 'OnCMMItemActivated' );
+		RegisterToGlobalInputCallback( 'OnPreOnPress', this.m_cmmListener, 'OnCMMPress' );
+		RegisterToGlobalInputCallback( 'OnPreOnRepeat', this.m_cmmListener, 'OnCMMPress' );
+		RegisterToGlobalInputCallback( 'OnPreOnRelease', this.m_cmmListener, 'OnCMMRelease' );
+	}
+	AddMenuItem( GetLocalizedText( "UI-Labels-Resume" ), 'OnClosePauseMenu' );
+	AddMenuItem( GetLocalizedText( "UI-ResourceExports-SaveGame" ), PauseMenuAction.Save );
+	if( this.m_savesCount > 0 )
+	{
+		AddMenuItem( GetLocalizedText( "UI-ScriptExports-LoadGame0" ), 'OnSwitchToLoadGame' );
+	}
+	AddMenuItem( GetLocalizedTextByKey( 'UI-Modio-MenuContent-Mods' ), 'OnSwitchToModioMenu' );
+	AddMenuItem( "Mod Settings", 'OnCMMOpen' );
+	AddMenuItem( GetLocalizedText( "UI-Labels-Settings" ), 'OnSwitchToSettings' );
+	AddMenuItem( GetLocalizedText( "UI-Labels-Credits" ), 'OnCreditsPicker' );
+	if( TrialHelper.IsInPS5TrialMode() )
+	{
+		AddMenuItem( GetLocalizedText( "UI-Notifications-Ps5TrialBuyMenuItem" ), 'OnBuyGame' );
+	}
+	AddMenuItem( GetLocalizedText( "UI-Labels-ExitToMenu" ), PauseMenuAction.ExitToMainMenu );
+	inkWidgetRef.SetVisible( this.m_expansionNotyficationRef, GameInstance.GetUISystem( GetPlayerControlledObject().GetGame() ).IsPatchIntroNeeded( gameuiPatchIntro.Patch2000_EP1 ) && GetSystemRequestsHandler().IsAdditionalContentInstalled( 'EP1' ) );
+	CMMClose();
+	if( this.m_buttonHintsController )
+	{
+		select = GetLocalizedText( "Common-Access-Close" );
+		this.m_buttonHintsController.AddButtonHint( 'back', select );
+		select = GetLocalizedText( "UI-UserActions-Select" );
+		this.m_buttonHintsController.AddButtonHint( 'select', select );
+	}
+	this.m_menuListController.Refresh();
+}

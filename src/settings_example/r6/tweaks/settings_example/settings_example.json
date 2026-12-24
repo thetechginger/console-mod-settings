@@ -1,0 +1,12 @@
+{
+    "Debug.CW_ImmuneSystem.items": {
+        "!append": [
+            "ExampleMod"
+        ]
+    },
+    "ConsoleModSettings.ExampleMod.name": "Example Mod",
+    "ConsoleModSettings.ExampleMod.options": [
+        "cmm_example_welcome|Welcome message|On|Off|?Show a message after loading",
+        "cmm_example_text|Message text|Short|Long|?How much the message says"
+    ]
+}
