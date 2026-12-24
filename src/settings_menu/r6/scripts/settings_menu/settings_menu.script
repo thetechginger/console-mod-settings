@@ -52,9 +52,27 @@ class CMMListener extends IScriptable
 		menu.CMMMouse( e );
 	}
 
+}
+
+// Timer 2 for the scrolling name. A UI controller, because every animation callback in the game's own scripts goes to one.
+class CMMTicker extends inkLogicController
+{
+	var menu : weak< PauseMenuGameController >;
+
 	protected event OnCMMTick( anim : inkAnimProxy )
 	{
-		menu.CMMTick();
+		menu.CMMTickFrom( 2 );
+	}
+}
+
+// Timer 3 for the scrolling name. Starts itself again until the menu closes.
+class CMMDelay extends DelayCallback
+{
+	var menu : weak< PauseMenuGameController >;
+
+	public override function Call()
+	{
+		menu.CMMTickFrom( 3 );
 	}
 }
 
@@ -120,10 +138,29 @@ var m_cmmDesc : inkText;
 @addField(PauseMenuGameController)
 var m_cmmGuard : inkRectangle;
 
-// Timer for the scrolling name: a tiny, nearly invisible rectangle whose 0.15 s animation loops while the menu is open.
-// The game's own textScrollingAnimController scrolls text the same way.
+// A one pixel rectangle in the corner. Timer 2 runs on it, and the game's cursor is parked on it.
 @addField(PauseMenuGameController)
 var m_cmmTickRect : inkRectangle;
+
+@addField(PauseMenuGameController)
+var m_cmmTicker : CMMTicker;
+
+// Timer 2's animation. m_cmmTickAnim is timer 1's.
+@addField(PauseMenuGameController)
+var m_cmmTickAnim2 : inkAnimProxy;
+
+// TEST ONLY: how often each timer has fired, shown on the grey line. The first one to fire moves the text.
+@addField(PauseMenuGameController)
+var m_cmmFired1 : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmFired2 : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmFired3 : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmTickSource : Int32;
 
 @addField(PauseMenuGameController)
 var m_cmmTick : Int32;
@@ -308,25 +345,21 @@ public function CMMText( nm : String, x : Float, y : Float, w : Float, h : Float
 	return t;
 }
 
-// Turns off the game's glitch / wipe effects on every layer above this menu, and lists those layers at the bottom.
+// Turns off the game's glitch / wipe effects on every layer above this menu.
 @addMethod(PauseMenuGameController)
 public function CMMKillEffects()
 {
 	var w : weak< inkWidget >;
-	var chain : String;
 	var n : Int32;
-	chain = "layers: ";
 	w = this.m_cmmRoot.GetParentWidget();
 	while( w && n < 10 )
 	{
-		chain += NameToString( w.GetName() ) + " > ";
 		w.SetEffectEnabled( inkEffectType.Glitch, 'Glitch_0', false );
 		w.SetEffectEnabled( inkEffectType.ScanlineWipe, 'ScanlineWipe_0', false );
 		w.SetEffectEnabled( inkEffectType.Mask, 'Mask_0', false );
 		w = w.GetParentWidget();
 		n += 1;
 	}
-	this.m_cmmLayers.SetText( chain );
 }
 
 // What a row shows. Long names are cut to 30 letters; the highlighted one slides along them.
@@ -357,22 +390,45 @@ public function CMMWindow( full : String, moving : Bool ) : String
 }
 
 @addMethod(PauseMenuGameController)
-public function CMMStartTick()
+public function CMMLoop( w : inkWidget, opacity : Float ) : inkAnimProxy
 {
 	var anim : inkAnimDef;
 	var tr : inkAnimTransparency;
 	var options : inkAnimOptions;
-	CMMStopTick();
 	anim = new inkAnimDef;
 	tr = new inkAnimTransparency;
-	tr.SetStartTransparency( 0.02 );
-	tr.SetEndTransparency( 0.02 );
+	tr.SetStartTransparency( opacity );
+	tr.SetEndTransparency( opacity );
 	tr.SetDuration( 0.15 );
 	anim.AddInterpolator( tr );
 	options.loopType = inkanimLoopType.Cycle;
 	options.loopInfinite = true;
-	this.m_cmmTickAnim = this.m_cmmTickRect.PlayAnimationWithOptions( anim, options );
-	this.m_cmmTickAnim.RegisterToCallback( inkanimEventType.OnEndLoop, this.m_cmmListener, 'OnCMMTick' );
+	return w.PlayAnimationWithOptions( anim, options );
+}
+
+// Timer 1 reports to the pause menu's own OnIntroFinished (replaced below), which the game already calls while paused.
+@addMethod(PauseMenuGameController)
+public function CMMStartTick()
+{
+	CMMStopTick();
+	this.m_cmmTickSource = 0;
+	this.m_cmmFired1 = 0;
+	this.m_cmmFired2 = 0;
+	this.m_cmmFired3 = 0;
+	this.m_cmmTickAnim = CMMLoop( this.m_cmmModHeader, 1.0 );
+	this.m_cmmTickAnim.RegisterToCallback( inkanimEventType.OnEndLoop, this, 'OnIntroFinished' );
+	this.m_cmmTickAnim2 = CMMLoop( this.m_cmmTickRect, 0.02 );
+	this.m_cmmTickAnim2.RegisterToCallback( inkanimEventType.OnEndLoop, this.m_cmmTicker, 'OnCMMTick' );
+	CMMStartDelay();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMStartDelay()
+{
+	var delay : CMMDelay;
+	delay = new CMMDelay;
+	delay.menu = this;
+	GameInstance.GetDelaySystem( GetPlayerControlledObject().GetGame() ).DelayCallback( delay, 0.15, false );
 }
 
 @addMethod(PauseMenuGameController)
@@ -380,10 +436,57 @@ public function CMMStopTick()
 {
 	if( this.m_cmmTickAnim )
 	{
-		this.m_cmmTickAnim.UnregisterFromCallback( inkanimEventType.OnEndLoop, this.m_cmmListener, 'OnCMMTick' );
+		this.m_cmmTickAnim.UnregisterFromCallback( inkanimEventType.OnEndLoop, this, 'OnIntroFinished' );
 		this.m_cmmTickAnim.Stop();
 		this.m_cmmTickAnim = NULL;
 	}
+	if( this.m_cmmTickAnim2 )
+	{
+		this.m_cmmTickAnim2.UnregisterFromCallback( inkanimEventType.OnEndLoop, this.m_cmmTicker, 'OnCMMTick' );
+		this.m_cmmTickAnim2.Stop();
+		this.m_cmmTickAnim2 = NULL;
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMTickFrom( source : Int32 )
+{
+	if( this.m_cmmDepth == 0 )
+	{
+		return;
+	}
+	if( source == 1 )
+	{
+		this.m_cmmFired1 += 1;
+	}
+	else if( source == 2 )
+	{
+		this.m_cmmFired2 += 1;
+	}
+	else
+	{
+		this.m_cmmFired3 += 1;
+		CMMStartDelay();
+	}
+	if( this.m_cmmTickSource == 0 )
+	{
+		this.m_cmmTickSource = source;
+	}
+	if( source == this.m_cmmTickSource )
+	{
+		CMMTick();
+	}
+}
+
+// TEST ONLY: which build this is, how often each timer fired, and what the game says about its cursor.
+@addMethod(PauseMenuGameController)
+public function CMMStatus()
+{
+	var text : String;
+	text = "TEST BUILD 3    timers " + IntToString( this.m_cmmFired1 ) + " / " + IntToString( this.m_cmmFired2 ) + " / " + IntToString( this.m_cmmFired3 );
+	text += "    cursor " + ( this.m_cmmCursorHidden ? "off" : "on" ) + ( IsUsingDPadCursor() ? " dpad" : " free" );
+	text += GetPlayerControlledObject().PlayerLastUsedKBM() ? " keyboard" : " controller";
+	CMMPut( this.m_cmmLayers, text );
 }
 
 // Setting a text makes the game lay it out again, so rows that did not change are left alone.
@@ -400,6 +503,19 @@ public function CMMPut( t : inkText, text : String )
 public function CMMShowCursor( show : Bool )
 {
 	var evt : inkMenuLayer_SetCursorVisibility;
+	if( show && !( this.m_cmmCursorHidden ) )
+	{
+		return;
+	}
+	if( !( show ) )
+	{
+		// The D-pad cursor ignores the hide request (cursorGameController.script), so switch back to the normal one first.
+		if( !( this.m_cmmCursorHidden ) || IsUsingDPadCursor() )
+		{
+			ForceResetCursorType();
+		}
+		SetCursorContext( 'Hide' );
+	}
 	if( show == this.m_cmmCursorHidden )
 	{
 		this.m_cmmCursorHidden = !( show );
@@ -417,6 +533,14 @@ public function CMMTick()
 	if( this.m_cmmDepth == 0 )
 	{
 		return;
+	}
+	if( this.m_cmmCursorHidden )
+	{
+		CMMShowCursor( false );
+	}
+	if( this.m_cmmFired1 + this.m_cmmFired2 + this.m_cmmFired3 < 20 || this.m_cmmTick % 7 == 0 )
+	{
+		CMMStatus();
 	}
 	len = 0;
 	if( this.m_cmmDepth == 1 && this.m_cmmSelMod < this.m_cmmNames.Size() )
@@ -505,6 +629,9 @@ public function CMMBuild()
 	CMMText( "cmm_hint", 200.0, 2000.0, 3440.0, 60.0, 38, CMMColor( 180, 90, 90, 255 ) ).SetText( "UP / DOWN  move      LEFT / RIGHT  change value      SELECT  choose      BACK  go back" );
 	this.m_cmmTickRect = CMMRect( "cmm_tick", 0.0, 0.0, 1.0, 1.0, CMMColor( 0, 0, 0, 255 ) );
 	this.m_cmmTickRect.SetOpacity( 0.02 );
+	this.m_cmmTicker = new CMMTicker;
+	this.m_cmmTicker.menu = this;
+	this.m_cmmTickRect.AttachController( this.m_cmmTicker );
 	this.m_cmmLayers = CMMText( "cmm_layers", 200.0, 2070.0, 3440.0, 50.0, 30, CMMColor( 120, 120, 120, 255 ) );
 	CMMKillEffects();
 	this.m_cmmGuard = CMMRect( "cmm_guard", 0.0, 0.0, 1.0, 1.0, CMMColor( 0, 0, 0, 0 ) );
@@ -656,6 +783,7 @@ public function CMMRender()
 		text = this.m_cmmOptions[ this.m_cmmSelOpt ].help;
 	}
 	CMMPut( this.m_cmmDesc, text );
+	CMMStatus();
 }
 
 @addMethod(PauseMenuGameController)
@@ -689,7 +817,11 @@ public function CMMOpen()
 	this.m_cmmTickKey = -1;
 	this.m_cmmHoverRow = 0;
 	this.m_cmmMouseStill = !( GetPlayerControlledObject().PlayerLastUsedKBM() ) || IsUsingDPadCursor();
-	CMMShowCursor( !( this.m_cmmMouseStill ) );
+	if( this.m_cmmMouseStill )
+	{
+		SetCursorOverWidget( this.m_cmmTickRect, 0.0, true );
+		CMMShowCursor( false );
+	}
 	CMMRender();
 	CMMStartTick();
 }
@@ -697,6 +829,9 @@ public function CMMOpen()
 @addMethod(PauseMenuGameController)
 public function CMMClose()
 {
+	var wasHidden : Bool;
+	var index : Int32;
+	wasHidden = this.m_cmmCursorHidden;
 	CMMSetDepth( 0 );
 	CMMStopTick();
 	CMMShowCursor( true );
@@ -705,6 +840,14 @@ public function CMMClose()
 		this.m_cmmRoot.SetVisible( false );
 	}
 	CMMShowOthers();
+	if( wasHidden )
+	{
+		index = this.m_menuListController.GetSelectedIndex();
+		if( index >= 0 && index < this.m_menuListController.Size() )
+		{
+			SetCursorOverWidget( this.m_menuListController.GetItemAt( index ), 0.0, true );
+		}
+	}
 }
 
 @addMethod(PauseMenuGameController)
@@ -1025,6 +1168,33 @@ public function CMMActivated( index : Int32, target : ListItemController )
 	if( data.eventName == 'OnCMMOpen' )
 	{
 		CMMOpen();
+	}
+}
+
+// The game's own handler, plus timer 1 for the scrolling name. While our menu is open, calls here come from that timer.
+@replaceMethod(PauseMenuGameController)
+protected event OnIntroFinished( proxy : inkAnimProxy )
+{
+	var widgetToSnap : weak< inkWidget >;
+	var index : Int32;
+	if( this.m_cmmDepth > 0 )
+	{
+		this.CMMTickFrom( 1 );
+		return false;
+	}
+	index = -1;
+	if( !( this.m_axisInputReceived ) )
+	{
+		if( !( this.m_dpadInputReceived ) )
+		{
+			widgetToSnap = inkCompoundRef.GetWidgetByIndex( this.m_menuList, 0 );
+		}
+		else
+		{
+			index = this.m_menuListController.GetSelectedIndex();
+			widgetToSnap = ( ( ( index > -1 ) && ( index < this.m_menuListController.Size() ) ) ? ( this.m_menuListController.GetItemAt( index ) ) : ( inkCompoundRef.GetWidgetByIndex( this.m_menuList, 0 ) ) );
+		}
+		this.SetCursorOverWidget( widgetToSnap, ( ( index > -1 ) ? ( 0.1 ) : ( 0.0 ) ) );
 	}
 }
 
