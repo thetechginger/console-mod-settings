@@ -472,23 +472,27 @@ public function CMMBuild()
 	CMMRect( "cmm_div", 1380.0, 340.0, 3.0, 1380.0, CMMColor( 94, 246, 255, 90 ) );
 	this.m_cmmCurMod = CMMRect( "cmm_cm", 180.0, 340.0, 1160.0, 100.0, CMMColor( 94, 246, 255, 60 ) );
 	this.m_cmmCurOpt = CMMRect( "cmm_co", 1440.0, 340.0, 2200.0, 100.0, CMMColor( 94, 246, 255, 60 ) );
+	// Each row is as tall as the selection box (100) with its text centred, so the two line up.
 	for( i = 0; i < 12; i += 1 )
 	{
-		t = CMMText( "m" + IntToString( i ), 220.0, 350.0 + 115.0 * ( ( Float )( i ) ), 1100.0, 90.0, 56, CMMColor( 255, 106, 106, 255 ) );
+		t = CMMText( "m" + IntToString( i ), 220.0, 340.0 + 115.0 * ( ( Float )( i ) ), 1100.0, 100.0, 56, CMMColor( 255, 106, 106, 255 ) );
+		t.SetVerticalAlignment( textVerticalAlignment.Center );
 		t.SetInteractive( true );
 		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
 		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
 		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
 		t.textOverflowPolicy = textOverflowPolicy.None;
 		this.m_cmmModRows.PushBack( t );
-		t = CMMText( "o" + IntToString( i ), 1480.0, 350.0 + 115.0 * ( ( Float )( i ) ), 1300.0, 90.0, 56, CMMColor( 255, 106, 106, 255 ) );
+		t = CMMText( "o" + IntToString( i ), 1480.0, 340.0 + 115.0 * ( ( Float )( i ) ), 1300.0, 100.0, 56, CMMColor( 255, 106, 106, 255 ) );
+		t.SetVerticalAlignment( textVerticalAlignment.Center );
 		t.SetInteractive( true );
 		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
 		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
 		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
 		t.textOverflowPolicy = textOverflowPolicy.None;
 		this.m_cmmOptLabels.PushBack( t );
-		t = CMMText( "v" + IntToString( i ), 2800.0, 350.0 + 115.0 * ( ( Float )( i ) ), 800.0, 90.0, 56, CMMColor( 255, 214, 10, 255 ) );
+		t = CMMText( "v" + IntToString( i ), 2800.0, 340.0 + 115.0 * ( ( Float )( i ) ), 800.0, 100.0, 56, CMMColor( 255, 214, 10, 255 ) );
+		t.SetVerticalAlignment( textVerticalAlignment.Center );
 		t.SetInteractive( true );
 		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
 		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
