@@ -1173,14 +1173,14 @@ public function CMMActivated( index : Int32, target : ListItemController )
 
 // The game's own handler, plus timer 1 for the scrolling name. While our menu is open, calls here come from that timer.
 @replaceMethod(PauseMenuGameController)
-protected event OnIntroFinished( proxy : inkAnimProxy )
+event OnIntroFinished( proxy : inkAnimProxy )
 {
 	var widgetToSnap : weak< inkWidget >;
 	var index : Int32;
 	if( this.m_cmmDepth > 0 )
 	{
 		this.CMMTickFrom( 1 );
-		return false;
+		return;
 	}
 	index = -1;
 	if( !( this.m_axisInputReceived ) )
