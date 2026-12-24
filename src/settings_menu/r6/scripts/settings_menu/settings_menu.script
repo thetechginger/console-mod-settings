@@ -140,7 +140,7 @@ var m_cmmOptBars : array< inkRectangle >;
 @addField(PauseMenuGameController)
 var m_cmmOptFills : array< inkRectangle >;
 
-// 48 see-through strips side by side over the selected slider's bar. The one under the mouse tells where the bar was clicked.
+// 48 strips side by side, hidden behind the selected slider's bar. The one under the mouse tells where the bar was clicked.
 // Turning the click position into a place on the bar did not work here: every click came out past the end.
 @addField(PauseMenuGameController)
 var m_cmmSpots : array< inkRectangle >;
@@ -692,6 +692,18 @@ public function CMMBuild()
 	CMMRect( "cmm_div", 1380.0, 340.0, 3.0, 1380.0, CMMColor( 94, 246, 255, 90 ) );
 	this.m_cmmCurMod = CMMRect( "cmm_cm", 180.0, 340.0, 1160.0, 100.0, CMMColor( 94, 246, 255, 60 ) );
 	this.m_cmmCurOpt = CMMRect( "cmm_co", 1440.0, 340.0, 2200.0, 100.0, CMMColor( 94, 246, 255, 60 ) );
+	// Created before the bars, so they are drawn behind them. Same size and colour as the bar, so nothing shows at the edges.
+	for( i = 0; i < 48; i += 1 )
+	{
+		bg = CMMRect( "s" + IntToString( i ), 2800.0 + 10.0 * ( ( Float )( i ) ), 372.0, 10.0, 36.0, CMMColor( 70, 40, 50, 255 ) );
+		bg.SetInteractive( true );
+		bg.RegisterToCallback( 'OnPress', this.m_cmmListener, 'OnCMMSpotPress' );
+		bg.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMSpotHover' );
+		bg.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
+		bg.SetVisible( false );
+		this.m_cmmSpots.PushBack( bg );
+	}
+	this.m_cmmSpotRow = -1;
 	// Each row is as tall as the selection box (100) with its text centred, so the two line up.
 	for( i = 0; i < 12; i += 1 )
 	{
@@ -727,17 +739,6 @@ public function CMMBuild()
 		bg.SetVisible( false );
 		this.m_cmmOptFills.PushBack( bg );
 	}
-	for( i = 0; i < 48; i += 1 )
-	{
-		bg = CMMRect( "s" + IntToString( i ), 2800.0 + 10.0 * ( ( Float )( i ) ), 340.0, 10.0, 100.0, CMMColor( 0, 0, 0, 1 ) );
-		bg.SetInteractive( true );
-		bg.RegisterToCallback( 'OnPress', this.m_cmmListener, 'OnCMMSpotPress' );
-		bg.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMSpotHover' );
-		bg.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
-		bg.SetVisible( false );
-		this.m_cmmSpots.PushBack( bg );
-	}
-	this.m_cmmSpotRow = -1;
 	CMMRect( "cmm_div2", 200.0, 1780.0, 3440.0, 3.0, CMMColor( 94, 246, 255, 90 ) );
 	this.m_cmmDesc = CMMText( "cmm_desc", 200.0, 1810.0, 3440.0, 150.0, 46, CMMColor( 94, 246, 255, 255 ) );
 	this.m_cmmDesc.SetWrappingAtPosition( 3400.0 );
@@ -1135,13 +1136,24 @@ public function CMMPlaceSpots()
 	{
 		return;
 	}
+	// The bar in front lets the mouse through to the strips while they are behind it.
+	if( this.m_cmmSpotRow >= 0 )
+	{
+		this.m_cmmOptBars[ this.m_cmmSpotRow ].SetInteractive( true );
+		this.m_cmmOptFills[ this.m_cmmSpotRow ].SetInteractive( true );
+	}
+	if( row >= 0 )
+	{
+		this.m_cmmOptBars[ row ].SetInteractive( false );
+		this.m_cmmOptFills[ row ].SetInteractive( false );
+	}
 	this.m_cmmSpotRow = row;
 	for( i = 0; i < this.m_cmmSpots.Size(); i += 1 )
 	{
 		this.m_cmmSpots[ i ].SetVisible( row >= 0 );
 		if( row >= 0 )
 		{
-			this.m_cmmSpots[ i ].SetMargin( 2800.0 + 10.0 * ( ( Float )( i ) ), 340.0 + 115.0 * ( ( Float )( row ) ), 0.0, 0.0 );
+			this.m_cmmSpots[ i ].SetMargin( 2800.0 + 10.0 * ( ( Float )( i ) ), 372.0 + 115.0 * ( ( Float )( row ) ), 0.0, 0.0 );
 		}
 	}
 }
