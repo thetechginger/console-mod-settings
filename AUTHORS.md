@@ -24,7 +24,7 @@ For a number, use a slider instead of values: `fact|Label|slider <min> <max> <st
   - "yourmod_damage|Damage percent|slider 0 500 5 100"
   - "yourmod_scale|Scale|slider 0.5 3 0.25 1|?Size of the marker"
 ```
-Choose a step that divides the range evenly and lands on the default. Holding left or right speeds the slider up.
+Choose a step that divides the range evenly and lands on the default. Holding left or right speeds the slider up, and the mouse can click or drag it.
 
 To add a short description, end the entry with `|?Your description`. It shows at the bottom of the screen while the option is selected.
 Every page gets **Reset to defaults** automatically, and mods are sorted by name.

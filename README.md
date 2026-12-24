@@ -22,7 +22,7 @@ mod.io: https://mod.io/g/cyberpunk-2077/m/console-mod-settings (awaiting approva
 |---|---|---|
 | Move | D-pad up/down | Arrow keys, mouse wheel |
 | Open a mod / next value | A | Enter, click |
-| Change a value (hold to speed up a slider) | D-pad left/right | Arrow left/right, click a slider |
+| Change a value (hold to speed up a slider) | D-pad left/right | Arrow left/right, click or drag a slider |
 | Back | B | Esc |
 
 ## For mod authors

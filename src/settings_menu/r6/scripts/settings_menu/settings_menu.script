@@ -44,6 +44,11 @@ class CMMListener extends IScriptable
 		menu.CMMRelease( e );
 	}
 
+	protected event OnCMMReleased( e : inkPointerEvent )
+	{
+		menu.CMMReleased( e );
+	}
+
 	protected event OnCMMRowHover( e : inkPointerEvent )
 	{
 		menu.CMMRowHover( e );
@@ -52,6 +57,16 @@ class CMMListener extends IScriptable
 	protected event OnCMMRowClick( e : inkPointerEvent )
 	{
 		menu.CMMRowClick( e );
+	}
+
+	protected event OnCMMSpotPress( e : inkPointerEvent )
+	{
+		menu.CMMSpotPress( e );
+	}
+
+	protected event OnCMMSpotHover( e : inkPointerEvent )
+	{
+		menu.CMMSpotHover( e );
 	}
 
 	protected event OnCMMWheel( e : inkPointerEvent )
@@ -125,6 +140,19 @@ var m_cmmOptBars : array< inkRectangle >;
 @addField(PauseMenuGameController)
 var m_cmmOptFills : array< inkRectangle >;
 
+// 48 see-through strips side by side over the selected slider's bar. The one under the mouse tells where the bar was clicked.
+// Turning the click position into a place on the bar did not work here: every click came out past the end.
+@addField(PauseMenuGameController)
+var m_cmmSpots : array< inkRectangle >;
+
+// The row the strips are on, or -1 while they are hidden.
+@addField(PauseMenuGameController)
+var m_cmmSpotRow : Int32;
+
+// True while the mouse button is held on a slider bar.
+@addField(PauseMenuGameController)
+var m_cmmDrag : Bool;
+
 // How many times the held button has repeated, and how deep the menu was when it was pressed.
 @addField(PauseMenuGameController)
 var m_cmmHeld : Int32;
@@ -177,6 +205,10 @@ var m_cmmCursorHidden : Bool;
 // and the hover events that causes must not move the selection.
 @addField(PauseMenuGameController)
 var m_cmmMouseStill : Bool;
+
+// True if the mouse was used last, false after a key or button. Decides what a click acts on: the row under the mouse, or the selected row.
+@addField(PauseMenuGameController)
+var m_cmmMouse : Bool;
 
 // The row such a hover event was for, plus one. 0 means none. Selected once the mouse moves.
 @addField(PauseMenuGameController)
@@ -613,10 +645,14 @@ public function CMMRenderValue( row : Int32, idx : Int32, color : Color )
 	var isSlider : Bool;
 	var width : Float;
 	isSlider = idx < this.m_cmmOptions.Size() && this.m_cmmOptions[ idx ].isSlider;
-	this.m_cmmOptBars[ row ].SetVisible( isSlider );
-	this.m_cmmOptFills[ row ].SetVisible( isSlider );
-	this.m_cmmOptValues[ row ].SetMargin( isSlider ? 3320.0 : 2800.0, 340.0 + 115.0 * ( ( Float )( row ) ), 0.0, 0.0 );
-	this.m_cmmOptValues[ row ].SetSize( isSlider ? 320.0 : 800.0, 100.0 );
+	// Moved and resized only when the row changes kind, so the game does not lay the rows out again on every change.
+	if( this.m_cmmOptBars[ row ].IsVisible() != isSlider )
+	{
+		this.m_cmmOptBars[ row ].SetVisible( isSlider );
+		this.m_cmmOptFills[ row ].SetVisible( isSlider );
+		this.m_cmmOptValues[ row ].SetMargin( isSlider ? 3320.0 : 2800.0, 340.0 + 115.0 * ( ( Float )( row ) ), 0.0, 0.0 );
+		this.m_cmmOptValues[ row ].SetSize( isSlider ? 320.0 : 800.0, 100.0 );
+	}
 	if( isSlider )
 	{
 		o = this.m_cmmOptions[ idx ];
@@ -684,11 +720,24 @@ public function CMMBuild()
 		this.m_cmmOptValues.PushBack( t );
 		bg = CMMRect( "b" + IntToString( i ), 2800.0, 372.0 + 115.0 * ( ( Float )( i ) ), 480.0, 36.0, CMMColor( 70, 40, 50, 255 ) );
 		CMMWatchBar( bg );
+		bg.SetVisible( false );
 		this.m_cmmOptBars.PushBack( bg );
 		bg = CMMRect( "f" + IntToString( i ), 2800.0, 372.0 + 115.0 * ( ( Float )( i ) ), 480.0, 36.0, CMMColor( 255, 214, 10, 255 ) );
 		CMMWatchBar( bg );
+		bg.SetVisible( false );
 		this.m_cmmOptFills.PushBack( bg );
 	}
+	for( i = 0; i < 48; i += 1 )
+	{
+		bg = CMMRect( "s" + IntToString( i ), 2800.0 + 10.0 * ( ( Float )( i ) ), 340.0, 10.0, 100.0, CMMColor( 0, 0, 0, 1 ) );
+		bg.SetInteractive( true );
+		bg.RegisterToCallback( 'OnPress', this.m_cmmListener, 'OnCMMSpotPress' );
+		bg.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMSpotHover' );
+		bg.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
+		bg.SetVisible( false );
+		this.m_cmmSpots.PushBack( bg );
+	}
+	this.m_cmmSpotRow = -1;
 	CMMRect( "cmm_div2", 200.0, 1780.0, 3440.0, 3.0, CMMColor( 94, 246, 255, 90 ) );
 	this.m_cmmDesc = CMMText( "cmm_desc", 200.0, 1810.0, 3440.0, 150.0, 46, CMMColor( 94, 246, 255, 255 ) );
 	this.m_cmmDesc.SetWrappingAtPosition( 3400.0 );
@@ -842,6 +891,7 @@ public function CMMRender()
 	this.m_cmmCurOpt.SetVisible( !( focusMod ) && CMMOptCount() > 0 );
 	this.m_cmmCurOpt.SetOpacity( 0.22 );
 	this.m_cmmCurOpt.SetMargin( 1440.0, 340.0 + 115.0 * ( ( Float )( this.m_cmmSelOpt - this.m_cmmOptTop ) ), 0.0, 0.0 );
+	CMMPlaceSpots();
 	text = "";
 	if( !( focusMod ) && this.m_cmmSelOpt < this.m_cmmOptions.Size() )
 	{
@@ -881,6 +931,7 @@ public function CMMOpen()
 	this.m_cmmTickKey = -1;
 	this.m_cmmHoverRow = 0;
 	this.m_cmmMouseStill = !( GetPlayerControlledObject().PlayerLastUsedKBM() ) || IsUsingDPadCursor();
+	this.m_cmmMouse = !( this.m_cmmMouseStill );
 	if( this.m_cmmMouseStill )
 	{
 		SetCursorOverWidget( this.m_cmmTickRect, 0.0, true );
@@ -897,6 +948,7 @@ public function CMMClose()
 	var index : Int32;
 	wasHidden = this.m_cmmCursorHidden;
 	CMMSetDepth( 0 );
+	this.m_cmmDrag = false;
 	CMMStopTick();
 	CMMShowCursor( true );
 	if( this.m_cmmRoot )
@@ -1010,7 +1062,7 @@ public function CMMRowHover( e : inkPointerEvent )
 {
 	var isMod : Bool;
 	var row : Int32;
-	if( this.m_cmmDepth == 0 )
+	if( this.m_cmmDepth == 0 || this.m_cmmDrag )
 	{
 		return;
 	}
@@ -1059,41 +1111,89 @@ public function CMMRowClick( e : inkPointerEvent )
 {
 	var isMod : Bool;
 	var row : Int32;
-	if( this.m_cmmDepth > 0 && e.IsAction( 'click' ) )
+	if( this.m_cmmDepth > 0 && this.m_cmmMouse && !( this.m_cmmDrag ) && e.IsAction( 'click' ) )
 	{
 		row = CMMRowOf( e, isMod );
 		CMMPoint( row, isMod );
-		if( !( isMod ) && ( StrBeginsWith( NameToString( e.GetCurrentTarget().GetName() ), "b" ) || StrBeginsWith( NameToString( e.GetCurrentTarget().GetName() ), "f" ) ) )
-		{
-			CMMClickBar( e, row );
-		}
-		else
-		{
-			CMMChoose();
-		}
+		CMMChoose();
 		e.Handle();
 	}
 }
 
-// Sets a slider to the step nearest to where its bar was clicked.
+// Moves the strips to the selected row if it is a slider, and hides them otherwise.
 @addMethod(PauseMenuGameController)
-public function CMMClickBar( e : inkPointerEvent, row : Int32 )
+public function CMMPlaceSpots()
 {
-	var o : CMMOption;
-	var idx : Int32;
-	var steps : Int32;
-	var pos : Vector2;
-	idx = this.m_cmmOptTop + row;
-	if( idx >= this.m_cmmOptions.Size() || !( this.m_cmmOptions[ idx ].isSlider ) )
+	var i : Int32;
+	var row : Int32;
+	row = -1;
+	if( this.m_cmmDepth == 2 && this.m_cmmSelOpt < this.m_cmmOptions.Size() && this.m_cmmOptions[ this.m_cmmSelOpt ].isSlider )
+	{
+		row = this.m_cmmSelOpt - this.m_cmmOptTop;
+	}
+	if( row == this.m_cmmSpotRow )
 	{
 		return;
 	}
-	o = this.m_cmmOptions[ idx ];
-	pos = WidgetUtils.GlobalToLocal( this.m_cmmOptBars[ row ], e.GetScreenSpacePosition() );
-	steps = RoundF( ClampF( pos.X / 480.0, 0.0, 1.0 ) * ( ( Float )( o.high - o.low ) ) / ( ( Float )( o.step ) ) );
-	CMMSetSlider( idx, o.low + steps * o.step );
-	PlaySound( 'Button', 'OnPress' );
+	this.m_cmmSpotRow = row;
+	for( i = 0; i < this.m_cmmSpots.Size(); i += 1 )
+	{
+		this.m_cmmSpots[ i ].SetVisible( row >= 0 );
+		if( row >= 0 )
+		{
+			this.m_cmmSpots[ i ].SetMargin( 2800.0 + 10.0 * ( ( Float )( i ) ), 340.0 + 115.0 * ( ( Float )( row ) ), 0.0, 0.0 );
+		}
+	}
+}
+
+// Sets the selected slider to the step nearest to a strip. The first strip is the minimum and the last is the maximum.
+@addMethod(PauseMenuGameController)
+public function CMMUseSpot( e : inkPointerEvent )
+{
+	var o : CMMOption;
+	var spot : Int32;
+	var steps : Int32;
+	if( this.m_cmmDepth != 2 || this.m_cmmSelOpt >= this.m_cmmOptions.Size() || !( this.m_cmmOptions[ this.m_cmmSelOpt ].isSlider ) )
+	{
+		return;
+	}
+	o = this.m_cmmOptions[ this.m_cmmSelOpt ];
+	spot = StringToInt( StrMid( NameToString( e.GetCurrentTarget().GetName() ), 1 ), 0 );
+	steps = RoundF( ( ( Float )( spot ) ) / 47.0 * ( ( Float )( o.high - o.low ) ) / ( ( Float )( o.step ) ) );
+	CMMSetSlider( this.m_cmmSelOpt, o.low + steps * o.step );
 	CMMRender();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMSpotPress( e : inkPointerEvent )
+{
+	if( this.m_cmmDepth == 2 && this.m_cmmMouse && e.IsAction( 'click' ) )
+	{
+		this.m_cmmDrag = true;
+		PlaySound( 'Button', 'OnPress' );
+		CMMUseSpot( e );
+		e.Handle();
+	}
+}
+
+// Runs after the row under the mouse got the release, so letting go of a slider over another row does not click that row.
+@addMethod(PauseMenuGameController)
+public function CMMReleased( e : inkPointerEvent )
+{
+	if( e.IsAction( 'click' ) )
+	{
+		this.m_cmmDrag = false;
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMSpotHover( e : inkPointerEvent )
+{
+	this.m_cmmHoverRow = 0;
+	if( this.m_cmmDrag )
+	{
+		CMMUseSpot( e );
+	}
 }
 
 @addMethod(PauseMenuGameController)
@@ -1102,6 +1202,7 @@ public function CMMWheel( e : inkPointerEvent )
 	if( this.m_cmmDepth > 0 && e.IsAction( 'mouse_wheel' ) )
 	{
 		this.m_cmmMouseStill = true;
+		this.m_cmmMouse = true;
 		CMMMove( ( e.GetAxisData() > 0.0 ) ? -1 : 1 );
 		e.Handle();
 	}
@@ -1114,6 +1215,7 @@ public function CMMMouse( e : inkPointerEvent )
 	if( this.m_cmmDepth > 0 && ( e.IsAction( 'mouse_x' ) || e.IsAction( 'mouse_y' ) ) )
 	{
 		this.m_cmmMouseStill = false;
+		this.m_cmmMouse = true;
 		CMMShowCursor( true );
 		if( this.m_cmmHoverRow > 0 )
 		{
@@ -1127,6 +1229,13 @@ public function CMMMouse( e : inkPointerEvent )
 public function CMMIsBack( e : inkPointerEvent ) : Bool
 {
 	return e.IsAction( 'back' ) || e.IsAction( 'toggle_menu' ) || e.IsAction( 'pause_menu' ) || e.IsAction( 'OpenPauseMenu' );
+}
+
+// A, Enter or F. A mouse click is not one of these: the row it lands on handles it (CMMRowClick).
+@addMethod(PauseMenuGameController)
+public function CMMIsChoose( e : inkPointerEvent ) : Bool
+{
+	return e.IsAction( 'select' ) || ( e.IsAction( 'click' ) && !( this.m_cmmMouse ) );
 }
 
 // The button is still held. Left and right keep going only if the press began in the options,
@@ -1153,6 +1262,10 @@ public function CMMPress( e : inkPointerEvent )
 {
 	this.m_cmmHeld = 0;
 	this.m_cmmHeldDepth = this.m_cmmDepth;
+	if( e.IsAction( 'click' ) )
+	{
+		this.m_cmmDrag = false;
+	}
 	CMMKey( e );
 }
 
@@ -1170,6 +1283,7 @@ public function CMMKey( e : inkPointerEvent )
 	if( e.IsAction( 'navigate_up' ) || e.IsAction( 'navigate_down' ) || e.IsAction( 'navigate_left' ) || e.IsAction( 'navigate_right' ) )
 	{
 		this.m_cmmMouseStill = true;
+		this.m_cmmMouse = false;
 		CMMShowCursor( false );
 	}
 	if( e.IsAction( 'navigate_up' ) )
@@ -1188,7 +1302,7 @@ public function CMMKey( e : inkPointerEvent )
 	{
 		CMMChange( 1 );
 	}
-	else if( !( e.IsAction( 'select' ) ) && !( CMMIsBack( e ) ) )
+	else if( !( CMMIsChoose( e ) ) && !( CMMIsBack( e ) ) )
 	{
 		return;
 	}
@@ -1209,9 +1323,13 @@ public function CMMRelease( e : inkPointerEvent )
 		PlaySound( 'Button', 'OnPress' );
 		CMMBack();
 	}
-	else if( e.IsAction( 'select' ) )
+	else if( CMMIsChoose( e ) )
 	{
-		CMMChoose();
+		// Left mouse and A send both "select" and "click", so only "click" counts. Acting on both changed values twice.
+		if( e.IsAction( 'click' ) )
+		{
+			CMMChoose();
+		}
 	}
 	else if( !( e.IsAction( 'navigate_up' ) || e.IsAction( 'navigate_down' ) || e.IsAction( 'navigate_left' ) || e.IsAction( 'navigate_right' ) ) )
 	{
@@ -1305,6 +1423,7 @@ function PopulateMenuItemList()
 		RegisterToGlobalInputCallback( 'OnPreOnPress', this.m_cmmListener, 'OnCMMPress' );
 		RegisterToGlobalInputCallback( 'OnPreOnRepeat', this.m_cmmListener, 'OnCMMRepeat' );
 		RegisterToGlobalInputCallback( 'OnPreOnRelease', this.m_cmmListener, 'OnCMMRelease' );
+		RegisterToGlobalInputCallback( 'OnPostOnRelease', this.m_cmmListener, 'OnCMMReleased' );
 		RegisterToGlobalInputCallback( 'OnPostOnRelative', this.m_cmmListener, 'OnCMMMouse' );
 	}
 	AddMenuItem( GetLocalizedText( "UI-Labels-Resume" ), 'OnClosePauseMenu' );
