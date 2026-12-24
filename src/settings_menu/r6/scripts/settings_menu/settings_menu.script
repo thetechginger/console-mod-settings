@@ -46,6 +46,11 @@ class CMMListener extends IScriptable
 	{
 		menu.CMMWheel( e );
 	}
+
+	protected event OnCMMTick( anim : inkAnimProxy )
+	{
+		menu.CMMTick();
+	}
 }
 
 @addField(PauseMenuGameController)
@@ -109,6 +114,19 @@ var m_cmmDesc : inkText;
 // The marker tells the game's own Back handler to skip that one press.
 @addField(PauseMenuGameController)
 var m_cmmGuard : inkRectangle;
+
+// Timer for the scrolling name: a tiny invisible rectangle whose animation restarts itself every 0.15 s.
+@addField(PauseMenuGameController)
+var m_cmmTickRect : inkRectangle;
+
+@addField(PauseMenuGameController)
+var m_cmmTick : Int32;
+
+@addField(PauseMenuGameController)
+var m_cmmTicking : Bool;
+
+@addField(PauseMenuGameController)
+var m_cmmLayers : inkText;
 
 @addMethod(PauseMenuGameController)
 public function CMMQuests() : QuestsSystem
@@ -264,6 +282,110 @@ public function CMMText( nm : String, x : Float, y : Float, w : Float, h : Float
 	return t;
 }
 
+// Turns off the game's glitch / wipe effects on every layer above this menu, and lists those layers at the bottom.
+@addMethod(PauseMenuGameController)
+public function CMMKillEffects()
+{
+	var w : weak< inkWidget >;
+	var chain : String;
+	var n : Int32;
+	chain = "layers: ";
+	w = this.m_cmmRoot.GetParentWidget();
+	while( w && n < 10 )
+	{
+		chain += NameToString( w.GetName() ) + " > ";
+		w.SetEffectEnabled( inkEffectType.Glitch, 'Glitch_0', false );
+		w.SetEffectEnabled( inkEffectType.ScanlineWipe, 'ScanlineWipe_0', false );
+		w.SetEffectEnabled( inkEffectType.Mask, 'Mask_0', false );
+		w = w.GetParentWidget();
+		n += 1;
+	}
+	this.m_cmmLayers.SetText( chain );
+}
+
+// What a row shows. Long names are cut to 30 letters; the highlighted one slides along them.
+@addMethod(PauseMenuGameController)
+public function CMMWindow( full : String, moving : Bool ) : String
+{
+	var start : Int32;
+	var last : Int32;
+	if( StrLen( full ) <= 30 )
+	{
+		return full;
+	}
+	if( !( moving ) )
+	{
+		return StrLeft( full, 30 );
+	}
+	last = StrLen( full ) - 30;
+	start = this.m_cmmTick - 6;
+	if( start < 0 )
+	{
+		start = 0;
+	}
+	if( start > last )
+	{
+		start = last;
+	}
+	return StrMid( full, start, 30 );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMPlayTick()
+{
+	var anim : inkAnimDef;
+	var tr : inkAnimTransparency;
+	var p : inkAnimProxy;
+	anim = new inkAnimDef;
+	tr = new inkAnimTransparency;
+	tr.SetStartTransparency( 0.02 );
+	tr.SetEndTransparency( 0.03 );
+	tr.SetDuration( 0.15 );
+	anim.AddInterpolator( tr );
+	p = this.m_cmmTickRect.PlayAnimation( anim );
+	p.RegisterToCallback( inkanimEventType.OnFinish, this.m_cmmListener, 'OnCMMTick' );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMTick()
+{
+	var len : Int32;
+	var row : Int32;
+	if( this.m_cmmDepth == 0 )
+	{
+		this.m_cmmTicking = false;
+		return;
+	}
+	len = 0;
+	if( this.m_cmmDepth == 1 && this.m_cmmSelMod < this.m_cmmNames.Size() )
+	{
+		len = StrLen( this.m_cmmNames[ this.m_cmmSelMod ] );
+		row = this.m_cmmSelMod - this.m_cmmModTop;
+	}
+	if( this.m_cmmDepth == 2 && this.m_cmmSelOpt < this.m_cmmOptions.Size() )
+	{
+		len = StrLen( this.m_cmmOptions[ this.m_cmmSelOpt ].label );
+		row = this.m_cmmSelOpt - this.m_cmmOptTop;
+	}
+	if( len > 30 && row >= 0 && row < 12 )
+	{
+		this.m_cmmTick += 1;
+		if( this.m_cmmTick >= len - 30 + 14 )
+		{
+			this.m_cmmTick = 0;
+		}
+		if( this.m_cmmDepth == 1 )
+		{
+			this.m_cmmModRows[ row ].SetText( CMMWindow( this.m_cmmNames[ this.m_cmmSelMod ], true ) );
+		}
+		else
+		{
+			this.m_cmmOptLabels[ row ].SetText( CMMWindow( this.m_cmmOptions[ this.m_cmmSelOpt ].label, true ) );
+		}
+	}
+	CMMPlayTick();
+}
+
 // Twelve rows per column. Built once, then reused.
 @addMethod(PauseMenuGameController)
 public function CMMBuild()
@@ -296,14 +418,14 @@ public function CMMBuild()
 		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
 		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
 		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
-		t.textOverflowPolicy = textOverflowPolicy.DotsEnd;
+		t.textOverflowPolicy = textOverflowPolicy.None;
 		this.m_cmmModRows.PushBack( t );
 		t = CMMText( "o" + IntToString( i ), 1480.0, 350.0 + 115.0 * ( ( Float )( i ) ), 1300.0, 90.0, 56, CMMColor( 255, 106, 106, 255 ) );
 		t.SetInteractive( true );
 		t.RegisterToCallback( 'OnHoverOver', this.m_cmmListener, 'OnCMMRowHover' );
 		t.RegisterToCallback( 'OnRelease', this.m_cmmListener, 'OnCMMRowClick' );
 		t.RegisterToCallback( 'OnRelative', this.m_cmmListener, 'OnCMMWheel' );
-		t.textOverflowPolicy = textOverflowPolicy.DotsEnd;
+		t.textOverflowPolicy = textOverflowPolicy.None;
 		this.m_cmmOptLabels.PushBack( t );
 		t = CMMText( "v" + IntToString( i ), 2800.0, 350.0 + 115.0 * ( ( Float )( i ) ), 800.0, 90.0, 56, CMMColor( 255, 214, 10, 255 ) );
 		this.m_cmmOptValues.PushBack( t );
@@ -312,26 +434,13 @@ public function CMMBuild()
 	this.m_cmmDesc = CMMText( "cmm_desc", 200.0, 1810.0, 3440.0, 150.0, 46, CMMColor( 94, 246, 255, 255 ) );
 	this.m_cmmDesc.SetWrappingAtPosition( 3400.0 );
 	CMMText( "cmm_hint", 200.0, 2000.0, 3440.0, 60.0, 38, CMMColor( 180, 90, 90, 255 ) ).SetText( "UP / DOWN  move      LEFT / RIGHT  change value      SELECT  choose      BACK  go back" );
+	this.m_cmmTickRect = CMMRect( "cmm_tick", 0.0, 0.0, 1.0, 1.0, CMMColor( 0, 0, 0, 255 ) );
+	this.m_cmmTickRect.SetOpacity( 0.02 );
+	this.m_cmmLayers = CMMText( "cmm_layers", 200.0, 2070.0, 3440.0, 50.0, 30, CMMColor( 120, 120, 120, 255 ) );
+	CMMKillEffects();
 	this.m_cmmGuard = CMMRect( "cmm_guard", 0.0, 0.0, 1.0, 1.0, CMMColor( 0, 0, 0, 0 ) );
 	this.m_cmmGuard.SetVisible( false );
 	this.m_cmmRoot.SetVisible( false );
-}
-
-// Long names end in dots, except the highlighted one, which scrolls sideways like an old radio display.
-@addMethod(PauseMenuGameController)
-public function CMMMarquee( t : inkText, on : Bool )
-{
-	if( on )
-	{
-		t.textOverflowPolicy = textOverflowPolicy.AutoScroll;
-		t.SetScrollTextSpeed( 0.25 );
-		t.EnableAutoScroll( true );
-	}
-	else
-	{
-		t.EnableAutoScroll( false );
-		t.textOverflowPolicy = textOverflowPolicy.DotsEnd;
-	}
 }
 
 @addField(PauseMenuGameController)
@@ -409,6 +518,7 @@ public function CMMRender()
 	var normal : Color;
 	var count : Int32;
 	focusMod = this.m_cmmDepth == 1;
+	this.m_cmmTick = 0;
 	bright = CMMColor( 94, 246, 255, 255 );
 	dim = CMMColor( 255, 214, 10, 255 );
 	normal = CMMColor( 255, 106, 106, 255 );
@@ -436,9 +546,8 @@ public function CMMRender()
 		this.m_cmmModRows[ i ].SetVisible( idx < this.m_cmmMods.Size() );
 		if( idx < this.m_cmmMods.Size() )
 		{
-			this.m_cmmModRows[ i ].SetText( this.m_cmmNames[ idx ] );
+			this.m_cmmModRows[ i ].SetText( CMMWindow( this.m_cmmNames[ idx ], focusMod && idx == this.m_cmmSelMod ) );
 			this.m_cmmModRows[ i ].SetTintColor( ( idx == this.m_cmmSelMod ) ? ( focusMod ? bright : dim ) : normal );
-			CMMMarquee( this.m_cmmModRows[ i ], idx == this.m_cmmSelMod );
 		}
 		idx = this.m_cmmOptTop + i;
 		count = CMMOptCount();
@@ -446,7 +555,7 @@ public function CMMRender()
 		this.m_cmmOptValues[ i ].SetVisible( idx < count );
 		if( idx < this.m_cmmOptions.Size() )
 		{
-			this.m_cmmOptLabels[ i ].SetText( this.m_cmmOptions[ idx ].label );
+			this.m_cmmOptLabels[ i ].SetText( CMMWindow( this.m_cmmOptions[ idx ].label, !( focusMod ) && idx == this.m_cmmSelOpt ) );
 			this.m_cmmOptValues[ i ].SetText( "<  " + this.m_cmmOptions[ idx ].values[ CMMValue( idx ) ] + "  >" );
 		}
 		else if( idx == this.m_cmmOptions.Size() && count > 0 )
@@ -457,7 +566,6 @@ public function CMMRender()
 		if( idx < count )
 		{
 			this.m_cmmOptLabels[ i ].SetTintColor( ( idx == this.m_cmmSelOpt && !( focusMod ) ) ? bright : normal );
-			CMMMarquee( this.m_cmmOptLabels[ i ], idx == this.m_cmmSelOpt && !( focusMod ) );
 			this.m_cmmOptValues[ i ].SetTintColor( ( idx == this.m_cmmSelOpt && !( focusMod ) ) ? bright : dim );
 		}
 	}
@@ -504,6 +612,11 @@ public function CMMOpen()
 	CMMHideOthers();
 	this.m_cmmRoot.SetVisible( true );
 	CMMRender();
+	if( !( this.m_cmmTicking ) )
+	{
+		this.m_cmmTicking = true;
+		CMMPlayTick();
+	}
 }
 
 @addMethod(PauseMenuGameController)
