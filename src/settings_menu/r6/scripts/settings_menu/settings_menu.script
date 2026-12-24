@@ -74,6 +74,11 @@ class CMMListener extends IScriptable
 		menu.CMMTypeKey( e );
 	}
 
+	protected event OnCMMTypeText( str : String )
+	{
+		menu.CMMTypeText();
+	}
+
 	// From the console's own on-screen keyboard.
 	protected event OnCMMKeyboard( str : String, hasResult : Bool )
 	{
@@ -170,6 +175,10 @@ var m_cmmTyping : Bool;
 
 @addField(PauseMenuGameController)
 var m_cmmTyped : String;
+
+// The game's own text box, out of sight in the corner. It has the keyboard while a number is being typed.
+@addField(PauseMenuGameController)
+var m_cmmInput : inkTextInput;
 
 // Enter arrives both as a key and as a click. True after the key was handled, so that the click after it is skipped.
 @addField(PauseMenuGameController)
@@ -630,6 +639,15 @@ public function CMMTick()
 	{
 		CMMShowCursor( false );
 	}
+	if( this.m_cmmTyping )
+	{
+		// The click that started typing can take the focus away again, so ask until something is typed.
+		if( CMMTypedText() == "" )
+		{
+			CMMFocusInput();
+		}
+		CMMRender();
+	}
 	len = 0;
 	if( this.m_cmmDepth == 1 && this.m_cmmSelMod < this.m_cmmNames.Size() )
 	{
@@ -690,7 +708,7 @@ public function CMMRenderValue( row : Int32, idx : Int32, color : Color )
 		width = 480.0 * ( ( Float )( CMMSliderValue( idx ) - o.low ) ) / ( ( Float )( o.high - o.low ) );
 		this.m_cmmOptFills[ row ].SetSize( width, 36.0 );
 		this.m_cmmOptFills[ row ].SetTintColor( color );
-		CMMPut( this.m_cmmOptValues[ row ], ( this.m_cmmTyping && idx == this.m_cmmSelOpt ) ? ( this.m_cmmTyped + "_" ) : CMMSliderText( idx ) );
+		CMMPut( this.m_cmmOptValues[ row ], ( this.m_cmmTyping && idx == this.m_cmmSelOpt ) ? ( CMMTypedText() + "_" ) : CMMSliderText( idx ) );
 	}
 	else if( idx < this.m_cmmOptions.Size() )
 	{
@@ -776,9 +794,22 @@ public function CMMBuild()
 	this.m_cmmHint = CMMText( "cmm_hint", 200.0, 2000.0, 3440.0, 60.0, 38, CMMColor( 180, 90, 90, 255 ) );
 	this.m_cmmTickRect = CMMRect( "cmm_tick", 0.0, 0.0, 1.0, 1.0, CMMColor( 0, 0, 0, 255 ) );
 	this.m_cmmTickRect.SetOpacity( 0.02 );
-	// Typed keys go to the widget that has the focus, which is this one while a number is being typed.
-	this.m_cmmTickRect.SetInteractive( true );
-	this.m_cmmTickRect.RegisterToCallback( 'OnInputKey', this.m_cmmListener, 'OnCMMTypeKey' );
+	this.m_cmmInput = new inkTextInput;
+	this.m_cmmInput.SetName( 'cmm_input' );
+	this.m_cmmInput.SetFontFamily( "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily" );
+	this.m_cmmInput.SetFontStyle( 'Regular' );
+	this.m_cmmInput.SetFontSize( 20 );
+	this.m_cmmInput.SetTintColor( CMMColor( 8, 8, 14, 255 ) );
+	this.m_cmmInput.SetOpacity( 0.02 );
+	this.m_cmmInput.SetAnchor( inkEAnchor.TopLeft );
+	this.m_cmmInput.SetFitToContent( false );
+	this.m_cmmInput.SetSize( 300.0, 40.0 );
+	this.m_cmmInput.SetMaxChars( 10 );
+	this.m_cmmInput.SetInteractive( true );
+	this.m_cmmInput.SetSupportFocus( true );
+	this.m_cmmInput.RegisterToCallback( 'OnInputKey', this.m_cmmListener, 'OnCMMTypeKey' );
+	this.m_cmmInput.RegisterToCallback( 'OnTextChanged', this.m_cmmListener, 'OnCMMTypeText' );
+	this.m_cmmInput.Reparent( this.m_cmmRoot );
 	this.m_cmmTicker = new CMMTicker;
 	this.m_cmmTicker.menu = this;
 	this.m_cmmTickRect.AttachController( this.m_cmmTicker );
@@ -962,7 +993,56 @@ public function CMMStartTyping()
 	this.m_cmmTyping = true;
 	this.m_cmmTyped = "";
 	this.m_cmmHoverRow = 0;
-	RequestSetFocus( this.m_cmmTickRect );
+	this.m_cmmInput.SetText( "" );
+	CMMFocusInput();
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMFocusInput()
+{
+	RequestSetFocus( this.m_cmmInput );
+	this.m_cmmInput.RequestFocus();
+}
+
+// What has been typed. Read from the text box, or from the keys if the text box stays empty.
+@addMethod(PauseMenuGameController)
+public function CMMTypedText() : String
+{
+	var text : String;
+	text = CMMOnlyNumber( this.m_cmmInput.GetText() );
+	return ( text != "" ) ? text : this.m_cmmTyped;
+}
+
+// Drops every character that does not fit in a number.
+@addMethod(PauseMenuGameController)
+public function CMMOnlyNumber( text : String ) : String
+{
+	var i : Int32;
+	var c : String;
+	var kept : String;
+	for( i = 0; i < StrLen( text ); i += 1 )
+	{
+		c = StrMid( text, i, 1 );
+		if( c == "," )
+		{
+			c = ".";
+		}
+		// The extra "0" lets a lone "-" or "." through, since a digit can still follow.
+		if( CMMIsNumber( kept + c + "0" ) )
+		{
+			kept += c;
+		}
+	}
+	return kept;
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMTypeText()
+{
+	if( this.m_cmmTyping )
+	{
+		CMMRender();
+	}
 }
 
 @addMethod(PauseMenuGameController)
@@ -972,12 +1052,13 @@ public function CMMEndTyping( keep : Bool )
 	{
 		return;
 	}
-	this.m_cmmTyping = false;
-	RequestSetFocus( NULL );
 	if( keep )
 	{
-		CMMSetTyped( this.m_cmmSelOpt, this.m_cmmTyped );
+		CMMSetTyped( this.m_cmmSelOpt, CMMTypedText() );
 	}
+	this.m_cmmTyping = false;
+	this.m_cmmInput.RequestUnfocus();
+	RequestSetFocus( NULL );
 }
 
 // Sets a slider to the step nearest to a typed number. Anything that is not a number changes nothing.
@@ -1080,12 +1161,10 @@ public function CMMTypeKey( e : inkKeyInputEvent )
 	{
 		return;
 	}
-	// The extra "0" lets a lone "-" or "." through, since a digit can still follow.
-	if( c != "" && StrLen( this.m_cmmTyped ) < 10 && CMMIsNumber( this.m_cmmTyped + c + "0" ) )
+	if( StrLen( this.m_cmmTyped ) < 10 )
 	{
-		this.m_cmmTyped += c;
+		this.m_cmmTyped = CMMOnlyNumber( this.m_cmmTyped + c );
 	}
-	e.Handle();
 	CMMRender();
 }
 
