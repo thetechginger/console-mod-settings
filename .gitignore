@@ -2,3 +2,4 @@ REDmodLog.txt
 modioErrorLog.json
 *.log
 r6/cache/
+/resources/
