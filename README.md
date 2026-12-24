@@ -4,7 +4,9 @@
 
 Configure settings for mods from an ingame menu. CMS adds a **Mod Settings** button to the Cyberpunk 2077 pause menu. Mods that support it get their own page there, so console players can change options in game and mod authors don't have to build a menu.
 
-Project page: see `docs/` (GitHub Pages).
+Project page: https://thetechginger.github.io/console-mod-settings/
+
+mod.io: https://mod.io/g/cyberpunk-2077/m/console-mod-settings (awaiting approval)
 
 ## Layout
 - `src/settings_menu/` the menu itself (redscript).
