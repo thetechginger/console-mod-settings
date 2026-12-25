@@ -44,7 +44,7 @@ The mods shown in the video and photos are examples. They are not a list of supp
 See [AUTHORS.md](AUTHORS.md).
 
 ## Status
-Work in progress. Not affiliated with or endorsed by CD PROJEKT RED.
+Completed. Not affiliated with or endorsed by CD PROJEKT RED.
 
 Claude, an AI assistant, is used to assist with development.
 
