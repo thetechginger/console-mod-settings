@@ -8,6 +8,20 @@ Project page: https://thetechginger.github.io/console-mod-settings/
 
 mod.io: https://mod.io/g/cyberpunk-2077/m/console-mod-settings (awaiting approval)
 
+## See it in action
+**[Watch the video (52 seconds)](https://thetechginger.github.io/console-mod-settings/#media)** on the project page.
+
+| | |
+|---|---|
+| [![The Mod Settings button in the pause menu](docs/media/pause-menu.webp)](docs/media/pause-menu.webp)<br>The Mod Settings button in the pause menu | [![The mod list, with the selected mod's options beside it](docs/media/mod-list.webp)](docs/media/mod-list.webp)<br>The mod list, with the selected mod's options beside it |
+| [![Options with a list of values](docs/media/list-options.webp)](docs/media/list-options.webp)<br>Options with a list of values | [![Sliders for number settings](docs/media/sliders.webp)](docs/media/sliders.webp)<br>Sliders for number settings |
+| [![Typing a number for a slider](docs/media/typing-a-number.webp)](docs/media/typing-a-number.webp)<br>Typing a number for a slider | [![Section headings](docs/media/more-sections.webp)](docs/media/more-sections.webp)<br>Section headings |
+
+[![A long page of settings](docs/media/long-settings-page.webp)](docs/media/long-settings-page.webp)  
+A long page of settings
+
+The mods shown in the video and photos are examples. They are not a list of supported mods. Recorded on PC.
+
 ## Layout
 - `src/settings_menu/` the menu itself (redscript).
 - `src/settings_example/`, `src/example_two/` example mods that use it.
@@ -15,7 +29,7 @@ mod.io: https://mod.io/g/cyberpunk-2077/m/console-mod-settings (awaiting approva
 - `build.sh` (run from the repo root) compiles the scripts with REDmod and converts tweak YAML to JSON.
 - `install.sh` installs for local testing with the Steam launch option `-LoadScriptMods`. `--check` and `--remove` are available.
 - `fake_mods.sh` adds 30 pretend mods to test scrolling. `--remove` deletes them.
-- `docs/` the project page.
+- `docs/` the project page, with the photos and video in `docs/media/`.
 
 ## Controls
 | Action | Controller | Keyboard / mouse |
