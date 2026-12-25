@@ -125,8 +125,8 @@ ConsoleModSettings.YourMod.options:
 
 <h3>2. Read the value in your script</h3>
 <p>Copy <a href="https://github.com/thetechginger/console-mod-settings/blob/main/helper/YourModSettings.script">the helper file</a> into your scripts and replace every <code>YourMod</code> in it with your mod's id. It takes slider defaults and decimals from your tweak file.</p>
-<pre><code>YourModSettings.GetInt( "yourmod_speed" )     // 0 = Normal (default), 1 = Fast, 2 = Turbo
-YourModSettings.GetFloat( "yourmod_scale" )   // the number on a slider</code></pre>
+<pre><code>YourModSettings.GetInt( GetGame(), "yourmod_speed" )     // 0 = Normal (default), 1 = Fast, 2 = Turbo
+YourModSettings.GetFloat( GetGame(), "yourmod_scale" )   // the number on a slider</code></pre>
 <p>For a list, the number is the position, starting at 0. A player who never opened the menu gets 0, so <strong>put your default first</strong>.</p>
 <p>The helper can also call your mod when a setting changes. See <a href="https://github.com/thetechginger/console-mod-settings/blob/main/AUTHORS.md">AUTHORS.md</a>.</p>
 

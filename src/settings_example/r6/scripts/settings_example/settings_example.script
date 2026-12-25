@@ -26,16 +26,16 @@ class CMMExampleHandler extends ExampleModSettings
 	var hitSeconds : Float;
 	var changes : Int32;
 
-	public override function OnChanged( fact : String, starting : Bool )
+	public override function OnChanged( fact : String, value : Float, starting : Bool )
 	{
 		var notice : CMMExampleMessage;
 		if( fact == "cmm_example_hit" )
 		{
-			hitMessage = ExampleModSettings.GetInt( fact ) == 1;
+			hitMessage = value > 0.0;
 		}
 		else if( fact == "cmm_example_hit_time" )
 		{
-			hitSeconds = ExampleModSettings.GetFloat( fact );
+			hitSeconds = value;
 		}
 		if( !( starting ) && player )
 		{
@@ -43,7 +43,7 @@ class CMMExampleHandler extends ExampleModSettings
 			changes += 1;
 			notice = new CMMExampleMessage;
 			notice.player = player;
-			notice.text = "Change " + IntToString( changes ) + ": " + fact + " = " + FloatToStringPrec( ExampleModSettings.GetFloat( fact ), 2 );
+			notice.text = "Change " + IntToString( changes ) + ": " + fact + " = " + FloatToStringPrec( value, 2 );
 			notice.seconds = 4.0;
 			GameInstance.GetDelaySystem( player.GetGame() ).DelayCallback( notice, 0.5, false );
 		}
@@ -74,15 +74,15 @@ function GracePeriodAfterSpawn()
 	{
 		this.m_cmmExample = new CMMExampleHandler;
 		this.m_cmmExample.player = this;
-		this.m_cmmExample.Start();
+		this.m_cmmExample.Start( GetGame() );
 	}
-	if( ExampleModSettings.GetInt( "cmm_example_welcome" ) == 0 )
+	if( ExampleModSettings.GetInt( GetGame(), "cmm_example_welcome" ) == 0 )
 	{
 		welcome = new CMMExampleMessage;
 		welcome.player = this;
 		welcome.seconds = 6.0;
-		welcome.text = ( ExampleModSettings.GetInt( "cmm_example_text" ) == 0 ) ? "Example mod loaded" : "Example mod loaded. Change this under Mod Settings in the pause menu.";
-		GameInstance.GetDelaySystem( GetGame() ).DelayCallback( welcome, ExampleModSettings.GetFloat( "cmm_example_delay" ), false );
+		welcome.text = ( ExampleModSettings.GetInt( GetGame(), "cmm_example_text" ) == 0 ) ? "Example mod loaded" : "Example mod loaded. Change this under Mod Settings in the pause menu.";
+		GameInstance.GetDelaySystem( GetGame() ).DelayCallback( welcome, ExampleModSettings.GetFloat( GetGame(), "cmm_example_delay" ), false );
 	}
 }
 

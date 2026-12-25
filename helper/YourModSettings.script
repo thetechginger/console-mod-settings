@@ -10,12 +10,13 @@ class YourModSetting extends IScriptable
 	var last : Int32;
 	var owner : weak< YourModSettings >;
 
+	// Use the value the game hands over here. Don't read the fact again: in our test that gave the default.
 	public function OnFactChanged( value : Int32 )
 	{
 		if( value != last && owner )
 		{
 			last = value;
-			owner.OnChanged( fact, false );
+			owner.OnChanged( fact, YourModSettings.Convert( fact, value ), false );
 		}
 	}
 }
@@ -25,35 +26,39 @@ class YourModSettings extends IScriptable
 	var settings : array< YourModSetting >;
 
 	// The value of a setting. For a list it is the position, starting at 0. For a slider it is the number the player sees.
-	public static function GetInt( fact : String ) : Int32
+	public static function GetInt( game : GameInstance, fact : String ) : Int32
 	{
-		return RoundF( YourModSettings.GetFloat( fact ) );
+		return RoundF( YourModSettings.GetFloat( game, fact ) );
 	}
 
 	// The same with decimals, for sliders that have them.
-	public static function GetFloat( fact : String ) : Float
+	public static function GetFloat( game : GameInstance, fact : String ) : Float
+	{
+		return YourModSettings.Convert( fact, GameInstance.GetQuestsSystem( game ).GetFactStr( fact ) );
+	}
+
+	// Turns the number saved in a fact into the value of the setting.
+	public static function Convert( fact : String, saved : Int32 ) : Float
 	{
 		var entries : array< String >;
 		var parts : array< String >;
 		var numbers : array< String >;
-		var saved : Int32;
 		var count : Int32;
 		var decimals : Int32;
 		var scale : Float;
-		var low : Float;
-		var high : Float;
-		var normal : Float;
+		var low : Int32;
+		var high : Int32;
+		var normal : Int32;
 		var i : Int32;
 		var j : Int32;
-		saved = GameInstance.GetQuestsSystem( GetGameInstance() ).GetFactStr( fact );
 		entries = TweakDBInterface.GetStringArray( T"ConsoleModSettings.YourMod.options" );
 		for( i = 0; i < entries.Size(); i += 1 )
 		{
-			if( !( StrBeginsWith( entries[ i ], fact + "|" ) ) )
+			parts = StrSplit( entries[ i ], "|" );
+			if( parts.Size() < 3 || parts[ 0 ] != fact )
 			{
 				continue;
 			}
-			parts = StrSplit( entries[ i ], "|" );
 			for( j = 2; j < parts.Size(); j += 1 )
 			{
 				if( !( StrBeginsWith( parts[ j ], "?" ) ) )
@@ -68,6 +73,7 @@ class YourModSettings extends IScriptable
 			if( count == 1 && numbers.Size() == 5 && numbers[ 0 ] == "slider" )
 			{
 				// "slider <min> <max> <step> <default>". The fact is the distance from the default, in units of the last decimal.
+				// Worked out in whole numbers, the same way as the menu does it.
 				for( j = 1; j < 5; j += 1 )
 				{
 					if( StrFindFirst( numbers[ j ], "." ) >= 0 )
@@ -76,23 +82,27 @@ class YourModSettings extends IScriptable
 					}
 				}
 				scale = PowF( 10.0, ( Float )( decimals ) );
-				low = StringToFloat( numbers[ 1 ], 0.0 );
-				high = StringToFloat( numbers[ 2 ], 0.0 );
-				normal = ClampF( StringToFloat( numbers[ 4 ], 0.0 ), low, high );
-				return ClampF( normal + ( ( Float )( saved ) ) / scale, low, high );
+				low = RoundF( StringToFloat( numbers[ 1 ], 0.0 ) * scale );
+				high = RoundF( StringToFloat( numbers[ 2 ], 0.0 ) * scale );
+				normal = Clamp( RoundF( StringToFloat( numbers[ 4 ], 0.0 ) * scale ), low, high );
+				return ( ( Float )( Clamp( normal + saved, low, high ) ) ) / scale;
 			}
 			// A list. A position it no longer has counts as the default.
-			return ( saved > 0 && saved < count ) ? ( ( Float )( saved ) ) : 0.0;
+			if( saved > 0 && saved < count )
+			{
+				return ( Float )( saved );
+			}
+			return 0.0;
 		}
 		return ( Float )( saved );
 	}
 
 	// Override this one. It runs once for every setting on Start, with starting = true, and then each time a setting changes.
-	public virtual function OnChanged( fact : String, starting : Bool )
+	public virtual function OnChanged( fact : String, value : Float, starting : Bool )
 	{
 	}
 
-	public function Start()
+	public function Start( game : GameInstance )
 	{
 		var entries : array< String >;
 		var parts : array< String >;
@@ -103,7 +113,7 @@ class YourModSettings extends IScriptable
 		{
 			return;
 		}
-		quests = GameInstance.GetQuestsSystem( GetGameInstance() );
+		quests = GameInstance.GetQuestsSystem( game );
 		entries = TweakDBInterface.GetStringArray( T"ConsoleModSettings.YourMod.options" );
 		for( i = 0; i < entries.Size(); i += 1 )
 		{
@@ -120,7 +130,7 @@ class YourModSettings extends IScriptable
 		}
 		for( i = 0; i < settings.Size(); i += 1 )
 		{
-			OnChanged( settings[ i ].fact, true );
+			OnChanged( settings[ i ].fact, YourModSettings.Convert( settings[ i ].fact, settings[ i ].last ), true );
 		}
 	}
 }

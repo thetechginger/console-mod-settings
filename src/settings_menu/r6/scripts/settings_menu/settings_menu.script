@@ -1830,22 +1830,58 @@ public function CMMActivated( index : Int32, target : ListItemController )
 	}
 }
 
-// True once the list has its "Mod Settings" line.
-@addField(PauseMenuGameController)
-var m_cmmListed : Bool;
-
-// Puts "Mod Settings" right above the game's own "Settings". Other menus use this function too, so it checks which one it is in.
-@wrapMethod(gameuiMenuItemListGameController)
-function AddMenuItem( const label : ref< String >, spawnEvent : CName )
+// Moves the last line of the list to right above the game's own "Settings". Leaves the list alone if anything is not as expected.
+// Don't wrap AddMenuItem for this: the main menu uses it too, and the game went black at launch with that version.
+@addMethod(PauseMenuGameController)
+public function CMMPlaceButton()
 {
-	var pause : PauseMenuGameController;
-	pause = ( ( PauseMenuGameController )( this ) );
-	if( pause && spawnEvent == 'OnSwitchToSettings' && !( pause.m_cmmListed ) )
+	var lines : array< PauseMenuListItemData >;
+	var data : PauseMenuListItemData;
+	var item : weak< inkWidget >;
+	var controller : weak< ListItemController >;
+	var target : Int32;
+	var count : Int32;
+	var i : Int32;
+	this.m_menuListController.Refresh();
+	count = this.m_menuListController.Size();
+	target = -1;
+	for( i = 0; i < count; i += 1 )
 	{
-		pause.m_cmmListed = true;
-		AddMenuItem( "Mod Settings", 'OnCMMOpen' );
+		item = this.m_menuListController.GetItemAt( i );
+		if( !( item ) )
+		{
+			return;
+		}
+		controller = ( ( ListItemController )( item.GetController() ) );
+		if( !( controller ) )
+		{
+			return;
+		}
+		data = ( ( PauseMenuListItemData )( controller.GetData() ) );
+		if( !( data ) )
+		{
+			return;
+		}
+		if( target < 0 && data.eventName == 'OnSwitchToSettings' )
+		{
+			target = i;
+		}
+		lines.PushBack( data );
 	}
-	AddMenuItem( label, spawnEvent );
+	if( target < 0 || lines[ count - 1 ].eventName != 'OnCMMOpen' )
+	{
+		return;
+	}
+	this.m_menuListController.Clear();
+	for( i = 0; i < count - 1; i += 1 )
+	{
+		if( i == target )
+		{
+			this.m_menuListController.PushData( lines[ count - 1 ] );
+		}
+		this.m_menuListController.PushData( lines[ i ] );
+	}
+	this.m_menuListController.Refresh();
 }
 
 @wrapMethod(PauseMenuGameController)
@@ -1862,14 +1898,9 @@ function PopulateMenuItemList()
 		RegisterToGlobalInputCallback( 'OnPostOnRelease', this.m_cmmListener, 'OnCMMReleased' );
 		RegisterToGlobalInputCallback( 'OnPostOnRelative', this.m_cmmListener, 'OnCMMMouse' );
 	}
-	this.m_cmmListed = false;
 	PopulateMenuItemList();
-	if( !( this.m_cmmListed ) )
-	{
-		// Another mod changed the list and the "Settings" line is gone. The caller refreshes the list after this.
-		this.m_cmmListed = true;
-		AddMenuItem( "Mod Settings", 'OnCMMOpen' );
-	}
+	AddMenuItem( "Mod Settings", 'OnCMMOpen' );
+	CMMPlaceButton();
 	CMMClose();
 	if( this.m_buttonHintsController )
 	{

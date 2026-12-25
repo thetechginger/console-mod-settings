@@ -47,9 +47,9 @@ The helper reads your own tweak file, so your script never repeats a slider's de
 ## 3. Read a value
 
 ```swift
-YourModSettings.GetInt( "yourmod_speed" )      // 0 = Normal (default), 1 = Fast, 2 = Turbo
-YourModSettings.GetInt( "yourmod_damage" )     // 100, the number on the slider
-YourModSettings.GetFloat( "yourmod_scale" )    // 1.0, for a slider with decimals
+YourModSettings.GetInt( GetGame(), "yourmod_speed" )      // 0 = Normal (default), 1 = Fast, 2 = Turbo
+YourModSettings.GetInt( GetGame(), "yourmod_damage" )     // 100, the number on the slider
+YourModSettings.GetFloat( GetGame(), "yourmod_scale" )    // 1.0, for a slider with decimals
 ```
 
 A list gives the position of the chosen value, starting at 0. A player who never opened the menu gets 0, so **put your default first**.
@@ -67,11 +67,11 @@ class YourModHandler extends YourModSettings
 	var player : weak< PlayerPuppet >;
 	var damage : Int32;
 
-	public override function OnChanged( fact : String, starting : Bool )
+	public override function OnChanged( fact : String, value : Float, starting : Bool )
 	{
 		if( fact == "yourmod_damage" )
 		{
-			damage = YourModSettings.GetInt( fact );
+			damage = RoundF( value );
 		}
 	}
 }
@@ -87,11 +87,12 @@ function GracePeriodAfterSpawn()
 	{
 		this.m_yourModHandler = new YourModHandler;
 		this.m_yourModHandler.player = this;
-		this.m_yourModHandler.Start();
+		this.m_yourModHandler.Start( GetGame() );
 	}
 }
 ```
 
+- **`value`** is the new value, already converted. Use it, and don't call `GetInt` or `GetFloat` for that setting inside `OnChanged`: in our test that gave the default.
 - **Loading a save:** `Start` calls `OnChanged` once for every setting, with `starting` set to true. The code above runs on every load, so your mod always begins with that save's values.
 - **Changing a value:** you get one call for each press. While a button is held or a slider is dragged, you get the final value once, on release.
 - **Reset to defaults:** you get one call for each setting that was not at its default.
