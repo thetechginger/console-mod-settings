@@ -11,7 +11,7 @@
 <style>
 :root{--bg:#0a0a10;--panel:#12121c;--cy:#5ef6ff;--red:#ff6a6a;--yel:#ffd60a;--dim:#9aa0b4}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
 body{margin:0;background:var(--bg);color:#e6e8f0;font:17px/1.65 "Rajdhani","Segoe UI",system-ui,sans-serif}
 a{color:var(--cy)}
 header{position:sticky;top:0;z-index:5;background:rgba(10,10,16,.92);backdrop-filter:blur(6px);border-bottom:1px solid #1d2a33}
@@ -38,6 +38,13 @@ pre code{color:inherit}
 table{border-collapse:collapse;width:100%}
 td,th{border-bottom:1px solid #1d2a33;padding:8px 10px;text-align:left}
 th{color:var(--red);text-transform:uppercase;font-size:14px;letter-spacing:.1em}
+video{width:100%;height:auto;display:block;border:1px solid #23414a}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-top:16px}
+.shots figure{margin:0}
+.shots img{width:100%;height:auto;display:block;border:1px solid #1d2a33}
+.shots a:hover img{border-color:var(--cy)}
+.shots figcaption{color:var(--dim);font-size:15px;padding-top:4px}
+@media(max-width:520px){html{scroll-padding-top:110px}}
 .note{background:#1a1612;border-left:3px solid var(--yel);padding:10px 16px;margin:18px 0}
 footer{border-top:1px solid #1d2a33;color:var(--dim);text-align:center;padding:26px 20px;font-size:14px}
 </style>
@@ -45,7 +52,7 @@ footer{border-top:1px solid #1d2a33;color:var(--dim);text-align:center;padding:2
 <body>
 <header><nav>
 <b>CMS</b>
-<a href="#players">Players</a><a href="#authors">Mod authors</a><a href="#faq">FAQ</a>
+<a href="#media">See it</a><a href="#players">Players</a><a href="#authors">Mod authors</a><a href="#faq">FAQ</a>
 </nav></header>
 <main>
 
@@ -68,6 +75,19 @@ footer{border-top:1px solid #1d2a33;color:var(--dim);text-align:center;padding:2
 <div class="card"><h3>Handles long lists</h3><p>Mods are sorted by name and the lists scroll. Long names scroll sideways.</p></div>
 <div class="card"><h3>Descriptions and reset</h3><p>Each option can show a short description. Every mod page ends with <em>Reset to defaults</em>.</p></div>
 <div class="card"><h3>Console friendly</h3><p>Only game scripts and a tweak file. It passes the Xbox Series X|S validation of the REDmod tools.</p></div>
+</div>
+
+<h2 id="media">See it in action</h2>
+<div class="note">The mods shown in the video and photos are examples. They are not a list of supported mods. Recorded on PC.</div>
+<video controls muted playsinline preload="none" poster="cover.png" width="1600" height="900" src="media/demo.mp4">Your browser can't play this video. <a href="media/demo.mp4">Download it</a> instead.</video>
+<div class="shots">
+<figure><a href="media/pause-menu.webp"><img src="media/pause-menu.webp" width="1600" height="900" loading="lazy" alt="The Mod Settings button in the pause menu"></a><figcaption>The Mod Settings button in the pause menu</figcaption></figure>
+<figure><a href="media/mod-list.webp"><img src="media/mod-list.webp" width="1600" height="900" loading="lazy" alt="The mod list, with the selected mod's options beside it"></a><figcaption>The mod list, with the selected mod's options beside it</figcaption></figure>
+<figure><a href="media/list-options.webp"><img src="media/list-options.webp" width="1600" height="900" loading="lazy" alt="Options with a list of values"></a><figcaption>Options with a list of values</figcaption></figure>
+<figure><a href="media/sliders.webp"><img src="media/sliders.webp" width="1600" height="900" loading="lazy" alt="Sliders for number settings"></a><figcaption>Sliders for number settings</figcaption></figure>
+<figure><a href="media/typing-a-number.webp"><img src="media/typing-a-number.webp" width="1600" height="900" loading="lazy" alt="Typing a number for a slider"></a><figcaption>Typing a number for a slider</figcaption></figure>
+<figure><a href="media/more-sections.webp"><img src="media/more-sections.webp" width="1600" height="900" loading="lazy" alt="Section headings"></a><figcaption>Section headings</figcaption></figure>
+<figure><a href="media/long-settings-page.webp"><img src="media/long-settings-page.webp" width="1600" height="900" loading="lazy" alt="A long page of settings"></a><figcaption>A long page of settings</figcaption></figure>
 </div>
 
 <h2 id="players">For players</h2>
