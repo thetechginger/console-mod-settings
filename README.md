@@ -9,7 +9,7 @@ Project page: https://thetechginger.github.io/console-mod-settings/
 mod.io: https://mod.io/g/cyberpunk-2077/m/console-mod-settings (awaiting approval)
 
 ## See it in action
-**[Watch the video (52 seconds)](https://thetechginger.github.io/console-mod-settings/#media)** on the project page.
+**[Watch the video on YouTube (52 seconds)](https://youtu.be/zAYtbs3Cvag)**, or on the [project page](https://thetechginger.github.io/console-mod-settings/#media).
 
 | | |
 |---|---|
