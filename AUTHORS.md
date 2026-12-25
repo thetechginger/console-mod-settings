@@ -99,9 +99,9 @@ function GracePeriodAfterSpawn()
 - Keep the handler in a field, as above. Without that it is removed and the calls stop.
 
 ## 5. Change the game's functions with `@wrapMethod`
-Prefer `@wrapMethod` over `@replaceMethod`. A wrapper keeps the game's own code, and several mods can wrap the same function. Two mods that replace the same function conflict.
+mod.io's guide lists [`@wrapMethod` and `@replaceMethod` as supported](https://mod.io/g/cyberpunk-2077/r/how-to-create-mods-for-cross-platform-mod-support). Prefer `@wrapMethod`. A wrapper keeps the game's own code, and several mods can wrap the same function. Two mods that replace the same function conflict.
 
-`wrappedMethod()` from PC redscript mods does not compile here. Inside the wrapper, call the function **by its own name** to run the original:
+The guide does not show how to run the original from a wrapper. The [community page it links to](https://wiki.redmodding.org/scripting-cyberpunk/redscript/language-reference/hook-annotations) uses `wrappedMethod()`, but that did not compile in our tests with the REDmod compiler. Calling the function **by its own name** did, so CMS does that. This is our test result, not a mod.io rule:
 
 ```swift
 @wrapMethod(PlayerPuppet)
@@ -133,4 +133,6 @@ For a list this is the position. For a slider it is the distance from the defaul
 List "Console Mod Settings" as required in your mod's description. Without it your mod still runs with its defaults.
 
 ## Testing locally
-With `-LoadScriptMods`, copy the converted `.json` tweak file into `<game>/r6/cache/tweaks/`, and the compiled scripts into `<game>/r6/c77/<YourMod>/` (with `about.json` and `r6/cache/`).
+[mod.io's guide](https://mod.io/g/cyberpunk-2077/r/how-to-create-mods-for-cross-platform-mod-support) says to copy the compiled files from your mod's `r6/cache` into `<game>/r6/c77` and start the game with `-LoadScriptMods`.
+
+`install.sh` uses a layout that the guide does not describe: `<game>/r6/c77/<YourMod>/` with `about.json` and `r6/cache/`. The guide does not say where tweaks go for a local test. We copy the converted `.json` file into `<game>/r6/cache/tweaks/`.

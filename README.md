@@ -45,7 +45,7 @@ The mods shown in the video and photos are examples. They are not a list of supp
 See [AUTHORS.md](AUTHORS.md).
 
 ## Status
-Completed. Not affiliated with or endorsed by CD PROJEKT RED.
+Completed. This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.
 
 Claude, an AI assistant, is used to assist with development. All code was originally created by me using autocorrect via a Claude plugin in a JetBrains IDE. Claude was used to fix bugs, find workarounds, and make the mod as smooth as possible.
 
