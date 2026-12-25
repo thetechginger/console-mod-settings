@@ -1,0 +1,126 @@
+// Reads your mod's settings with the numbers from its own tweak file, and tells your mod when the player changes one.
+// Copy this file into your mod's r6/scripts folder and replace every "YourMod" in it with your mod's id
+// (the one in ConsoleModSettings.<id>.options). Two mods must not have a class with the same name, so don't skip that.
+// It has no other parts to edit, and works without Console Mod Settings installed. See AUTHORS.md.
+
+// Listens to one setting.
+class YourModSetting extends IScriptable
+{
+	var fact : String;
+	var last : Int32;
+	var owner : weak< YourModSettings >;
+
+	public function OnFactChanged( value : Int32 )
+	{
+		if( value != last && owner )
+		{
+			last = value;
+			owner.OnChanged( fact, false );
+		}
+	}
+}
+
+class YourModSettings extends IScriptable
+{
+	var settings : array< YourModSetting >;
+
+	// The value of a setting. For a list it is the position, starting at 0. For a slider it is the number the player sees.
+	public static function GetInt( fact : String ) : Int32
+	{
+		return RoundF( YourModSettings.GetFloat( fact ) );
+	}
+
+	// The same with decimals, for sliders that have them.
+	public static function GetFloat( fact : String ) : Float
+	{
+		var entries : array< String >;
+		var parts : array< String >;
+		var numbers : array< String >;
+		var saved : Int32;
+		var count : Int32;
+		var decimals : Int32;
+		var scale : Float;
+		var low : Float;
+		var high : Float;
+		var normal : Float;
+		var i : Int32;
+		var j : Int32;
+		saved = GameInstance.GetQuestsSystem( GetGameInstance() ).GetFactStr( fact );
+		entries = TweakDBInterface.GetStringArray( T"ConsoleModSettings.YourMod.options" );
+		for( i = 0; i < entries.Size(); i += 1 )
+		{
+			if( !( StrBeginsWith( entries[ i ], fact + "|" ) ) )
+			{
+				continue;
+			}
+			parts = StrSplit( entries[ i ], "|" );
+			for( j = 2; j < parts.Size(); j += 1 )
+			{
+				if( !( StrBeginsWith( parts[ j ], "?" ) ) )
+				{
+					count += 1;
+					if( count == 1 )
+					{
+						numbers = StrSplit( parts[ j ], " " );
+					}
+				}
+			}
+			if( count == 1 && numbers.Size() == 5 && numbers[ 0 ] == "slider" )
+			{
+				// "slider <min> <max> <step> <default>". The fact is the distance from the default, in units of the last decimal.
+				for( j = 1; j < 5; j += 1 )
+				{
+					if( StrFindFirst( numbers[ j ], "." ) >= 0 )
+					{
+						decimals = Max( decimals, StrLen( StrAfterFirst( numbers[ j ], "." ) ) );
+					}
+				}
+				scale = PowF( 10.0, ( Float )( decimals ) );
+				low = StringToFloat( numbers[ 1 ], 0.0 );
+				high = StringToFloat( numbers[ 2 ], 0.0 );
+				normal = ClampF( StringToFloat( numbers[ 4 ], 0.0 ), low, high );
+				return ClampF( normal + ( ( Float )( saved ) ) / scale, low, high );
+			}
+			// A list. A position it no longer has counts as the default.
+			return ( saved > 0 && saved < count ) ? ( ( Float )( saved ) ) : 0.0;
+		}
+		return ( Float )( saved );
+	}
+
+	// Override this one. It runs once for every setting on Start, with starting = true, and then each time a setting changes.
+	public virtual function OnChanged( fact : String, starting : Bool )
+	{
+	}
+
+	public function Start()
+	{
+		var entries : array< String >;
+		var parts : array< String >;
+		var setting : YourModSetting;
+		var quests : QuestsSystem;
+		var i : Int32;
+		if( settings.Size() > 0 )
+		{
+			return;
+		}
+		quests = GameInstance.GetQuestsSystem( GetGameInstance() );
+		entries = TweakDBInterface.GetStringArray( T"ConsoleModSettings.YourMod.options" );
+		for( i = 0; i < entries.Size(); i += 1 )
+		{
+			parts = StrSplit( entries[ i ], "|" );
+			if( parts.Size() >= 3 && !( StrBeginsWith( entries[ i ], "#" ) ) )
+			{
+				setting = new YourModSetting;
+				setting.fact = parts[ 0 ];
+				setting.last = quests.GetFactStr( setting.fact );
+				setting.owner = this;
+				quests.RegisterListener( StringToName( setting.fact ), setting, 'OnFactChanged' );
+				settings.PushBack( setting );
+			}
+		}
+		for( i = 0; i < settings.Size(); i += 1 )
+		{
+			OnChanged( settings[ i ].fact, true );
+		}
+	}
+}

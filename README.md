@@ -26,6 +26,7 @@ The mods shown in the video and photos are examples. They are not a list of supp
 - `src/settings_menu/` the menu itself (redscript).
 - `src/settings_example/`, `src/example_two/` example mods that use it.
 - `AUTHORS.md` how a mod adds support (one tweak file, no menu code).
+- `helper/YourModSettings.script` a file for mod authors to copy. It reads slider values and reports changes.
 - `build.sh` (run from the repo root) compiles the scripts with REDmod and converts tweak YAML to JSON.
 - `install.sh` installs for local testing with the Steam launch option `-LoadScriptMods`. `--check` and `--remove` are available.
 - `fake_mods.sh` adds 30 pretend mods to test scrolling. `--remove` deletes them.
@@ -49,4 +50,4 @@ Completed. Not affiliated with or endorsed by CD PROJEKT RED.
 Claude, an AI assistant, is used to assist with development. All code was originally created by me using autocorrect via a Claude plugin in a JetBrains IDE. Claude was used to fix bugs, find workarounds, and make the mod as smooth as possible.
 
 ## License
-[MIT](LICENSE). It covers this project's own code only, not Cyberpunk 2077 or other people's mods. Four functions marked `@replaceMethod` include code from the game's own scripts, which belongs to CD PROJEKT RED and is not covered: `GoBack` and `PopulateMenuItemList` in `settings_menu.script`, and `GracePeriodAfterSpawn` and `OnDamageInflicted` in `settings_example.script`.
+[MIT](LICENSE). It covers this project's own code only, not Cyberpunk 2077 or other people's mods.
