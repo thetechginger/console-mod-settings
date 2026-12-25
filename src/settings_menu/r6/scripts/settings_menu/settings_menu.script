@@ -267,6 +267,47 @@ public function CMMQuests() : QuestsSystem
 	return GameInstance.GetQuestsSystem( GetPlayerControlledObject().GetGame() );
 }
 
+// Mods can listen to a fact, so it is written only when it really changes, and only once while a button or the mouse is held:
+// until the release the new value waits here. The fact is "" when nothing waits.
+@addField(PauseMenuGameController)
+var m_cmmWaitFact : String;
+
+@addField(PauseMenuGameController)
+var m_cmmWaitValue : Int32;
+
+@addMethod(PauseMenuGameController)
+public function CMMGetFact( fact : String ) : Int32
+{
+	return ( fact == this.m_cmmWaitFact ) ? this.m_cmmWaitValue : CMMQuests().GetFactStr( fact );
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMSetFact( fact : String, value : Int32 )
+{
+	if( fact != this.m_cmmWaitFact )
+	{
+		CMMSaveWaiting();
+	}
+	this.m_cmmWaitFact = fact;
+	this.m_cmmWaitValue = value;
+	if( this.m_cmmHeld == 0 && !( this.m_cmmDrag ) )
+	{
+		CMMSaveWaiting();
+	}
+}
+
+@addMethod(PauseMenuGameController)
+public function CMMSaveWaiting()
+{
+	var fact : String;
+	fact = this.m_cmmWaitFact;
+	this.m_cmmWaitFact = "";
+	if( fact != "" && CMMQuests().GetFactStr( fact ) != this.m_cmmWaitValue )
+	{
+		CMMQuests().SetFactStr( fact, this.m_cmmWaitValue );
+	}
+}
+
 @addMethod(PauseMenuGameController)
 public function CMMSetDepth( depth : Int32 )
 {
@@ -390,7 +431,7 @@ public function CMMIsHeading( i : Int32 ) : Bool
 public function CMMValue( i : Int32 ) : Int32
 {
 	var value : Int32;
-	value = CMMQuests().GetFactStr( this.m_cmmOptions[ i ].fact );
+	value = CMMGetFact( this.m_cmmOptions[ i ].fact );
 	if( value < 0 || value >= this.m_cmmOptions[ i ].values.Size() )
 	{
 		value = 0;
@@ -404,7 +445,7 @@ public function CMMSliderValue( i : Int32 ) : Int32
 {
 	var o : CMMOption;
 	o = this.m_cmmOptions[ i ];
-	return Clamp( o.normal + CMMQuests().GetFactStr( o.fact ), o.low, o.high );
+	return Clamp( o.normal + CMMGetFact( o.fact ), o.low, o.high );
 }
 
 @addMethod(PauseMenuGameController)
@@ -412,7 +453,7 @@ public function CMMSetSlider( i : Int32, value : Int32 )
 {
 	var o : CMMOption;
 	o = this.m_cmmOptions[ i ];
-	CMMQuests().SetFactStr( o.fact, Clamp( value, o.low, o.high ) - o.normal );
+	CMMSetFact( o.fact, Clamp( value, o.low, o.high ) - o.normal );
 }
 
 @addMethod(PauseMenuGameController)
@@ -490,7 +531,7 @@ public function CMMStep( i : Int32, step : Int32 )
 	{
 		value = size - 1;
 	}
-	CMMQuests().SetFactStr( this.m_cmmOptions[ i ].fact, value );
+	CMMSetFact( this.m_cmmOptions[ i ].fact, value );
 }
 
 // ---- Drawing ----
@@ -1124,6 +1165,7 @@ public function CMMSetTyped( i : Int32, text : String )
 	{
 		whole = o.low + RoundF( ( ( Float )( whole - o.low ) ) / ( ( Float )( o.step ) ) ) * o.step;
 	}
+	this.m_cmmHeld = 0;
 	CMMSetSlider( i, whole );
 }
 
@@ -1266,6 +1308,7 @@ public function CMMClose()
 	CMMEndTyping( false );
 	CMMSetDepth( 0 );
 	this.m_cmmDrag = false;
+	CMMSaveWaiting();
 	this.m_cmmSkipClick = false;
 	CMMStopTick();
 	CMMShowCursor( true );
@@ -1355,6 +1398,7 @@ public function CMMChange( step : Int32 )
 public function CMMChoose()
 {
 	var i : Int32;
+	this.m_cmmHeld = 0;
 	if( this.m_cmmDepth == 1 )
 	{
 		if( CMMOptCount() > 0 )
@@ -1364,7 +1408,6 @@ public function CMMChoose()
 	}
 	else if( this.m_cmmSelOpt < this.m_cmmOptions.Size() )
 	{
-		this.m_cmmHeld = 0;
 		if( this.m_cmmTyping )
 		{
 			CMMEndTyping( true );
@@ -1384,7 +1427,7 @@ public function CMMChoose()
 		{
 			if( !( CMMIsHeading( i ) ) )
 			{
-				CMMQuests().SetFactStr( this.m_cmmOptions[ i ].fact, 0 );
+				CMMSetFact( this.m_cmmOptions[ i ].fact, 0 );
 			}
 		}
 	}
@@ -1562,6 +1605,7 @@ public function CMMReleased( e : inkPointerEvent )
 	if( e.IsAction( 'click' ) )
 	{
 		this.m_cmmDrag = false;
+		CMMSaveWaiting();
 	}
 }
 
@@ -1645,6 +1689,7 @@ public function CMMPress( e : inkPointerEvent )
 	{
 		this.m_cmmDrag = false;
 	}
+	CMMSaveWaiting();
 	CMMKey( e );
 }
 
@@ -1692,6 +1737,8 @@ public function CMMKey( e : inkPointerEvent )
 @addMethod(PauseMenuGameController)
 public function CMMRelease( e : inkPointerEvent )
 {
+	this.m_cmmHeld = 0;
+	CMMSaveWaiting();
 	if( this.m_cmmDepth == 0 )
 	{
 		return;
@@ -1730,7 +1777,7 @@ public function CMMRelease( e : inkPointerEvent )
 	e.Consume();
 }
 
-// The game's Back handler. If our screen just handled this press, skip it. Otherwise it is the original code.
+// True once after our screen handled Back, so that the game skips the same press.
 @addMethod(MenuScenario_PauseMenu)
 public function CMMTakeGuard() : Bool
 {
@@ -1761,31 +1808,13 @@ public function CMMTakeGuard() : Bool
 	return false;
 }
 
-@replaceMethod(MenuScenario_PauseMenu)
+// In a wrapper, calling the function by its own name runs the game's version. There is no wrappedMethod() here.
+@wrapMethod(MenuScenario_PauseMenu)
 function GoBack( forceCloseSettings : Bool )
 {
-	var menuState : weak< inkMenusState >;
-	if( this.CMMTakeGuard() )
+	if( !( this.CMMTakeGuard() ) )
 	{
-		return;
-	}
-	menuState = this.GetMenusState();
-	if( this.m_prevMenuName != '' )
-	{
-		this.SwitchMenu( this.m_prevMenuName );
-		this.m_prevMenuName = '';
-	}
-	else if( this.m_currMenuName == 'settings_main' && !( forceCloseSettings ) )
-	{
-		menuState.DispatchEvent( this.m_currMenuName, 'OnBack' );
-	}
-	else if( this.m_currMenuName != 'pause_menu' )
-	{
-		this.SwitchMenu( 'pause_menu' );
-	}
-	else
-	{
-		this.GotoIdleState();
+		GoBack( forceCloseSettings );
 	}
 }
 
@@ -1801,11 +1830,63 @@ public function CMMActivated( index : Int32, target : ListItemController )
 	}
 }
 
-// The game's own list, plus the hook and the "Mod Settings" line.
-@replaceMethod(PauseMenuGameController)
+// Moves the last line of the list to right above the game's own "Settings". Leaves the list alone if anything is not as expected.
+// Don't wrap AddMenuItem for this: the main menu uses it too, and the game went black at launch with that version.
+@addMethod(PauseMenuGameController)
+public function CMMPlaceButton()
+{
+	var lines : array< PauseMenuListItemData >;
+	var data : PauseMenuListItemData;
+	var item : weak< inkWidget >;
+	var controller : weak< ListItemController >;
+	var target : Int32;
+	var count : Int32;
+	var i : Int32;
+	this.m_menuListController.Refresh();
+	count = this.m_menuListController.Size();
+	target = -1;
+	for( i = 0; i < count; i += 1 )
+	{
+		item = this.m_menuListController.GetItemAt( i );
+		if( !( item ) )
+		{
+			return;
+		}
+		controller = ( ( ListItemController )( item.GetController() ) );
+		if( !( controller ) )
+		{
+			return;
+		}
+		data = ( ( PauseMenuListItemData )( controller.GetData() ) );
+		if( !( data ) )
+		{
+			return;
+		}
+		if( target < 0 && data.eventName == 'OnSwitchToSettings' )
+		{
+			target = i;
+		}
+		lines.PushBack( data );
+	}
+	if( target < 0 || lines[ count - 1 ].eventName != 'OnCMMOpen' )
+	{
+		return;
+	}
+	this.m_menuListController.Clear();
+	for( i = 0; i < count - 1; i += 1 )
+	{
+		if( i == target )
+		{
+			this.m_menuListController.PushData( lines[ count - 1 ] );
+		}
+		this.m_menuListController.PushData( lines[ i ] );
+	}
+	this.m_menuListController.Refresh();
+}
+
+@wrapMethod(PauseMenuGameController)
 function PopulateMenuItemList()
 {
-	var select : String;
 	if( !( this.m_cmmListener ) )
 	{
 		this.m_cmmListener = new CMMListener;
@@ -1817,29 +1898,13 @@ function PopulateMenuItemList()
 		RegisterToGlobalInputCallback( 'OnPostOnRelease', this.m_cmmListener, 'OnCMMReleased' );
 		RegisterToGlobalInputCallback( 'OnPostOnRelative', this.m_cmmListener, 'OnCMMMouse' );
 	}
-	AddMenuItem( GetLocalizedText( "UI-Labels-Resume" ), 'OnClosePauseMenu' );
-	AddMenuItem( GetLocalizedText( "UI-ResourceExports-SaveGame" ), PauseMenuAction.Save );
-	if( this.m_savesCount > 0 )
-	{
-		AddMenuItem( GetLocalizedText( "UI-ScriptExports-LoadGame0" ), 'OnSwitchToLoadGame' );
-	}
-	AddMenuItem( GetLocalizedTextByKey( 'UI-Modio-MenuContent-Mods' ), 'OnSwitchToModioMenu' );
+	PopulateMenuItemList();
 	AddMenuItem( "Mod Settings", 'OnCMMOpen' );
-	AddMenuItem( GetLocalizedText( "UI-Labels-Settings" ), 'OnSwitchToSettings' );
-	AddMenuItem( GetLocalizedText( "UI-Labels-Credits" ), 'OnCreditsPicker' );
-	if( TrialHelper.IsInPS5TrialMode() )
-	{
-		AddMenuItem( GetLocalizedText( "UI-Notifications-Ps5TrialBuyMenuItem" ), 'OnBuyGame' );
-	}
-	AddMenuItem( GetLocalizedText( "UI-Labels-ExitToMenu" ), PauseMenuAction.ExitToMainMenu );
-	inkWidgetRef.SetVisible( this.m_expansionNotyficationRef, GameInstance.GetUISystem( GetPlayerControlledObject().GetGame() ).IsPatchIntroNeeded( gameuiPatchIntro.Patch2000_EP1 ) && GetSystemRequestsHandler().IsAdditionalContentInstalled( 'EP1' ) );
+	CMMPlaceButton();
 	CMMClose();
 	if( this.m_buttonHintsController )
 	{
-		select = GetLocalizedText( "Common-Access-Close" );
-		this.m_buttonHintsController.AddButtonHint( 'back', select );
-		select = GetLocalizedText( "UI-UserActions-Select" );
-		this.m_buttonHintsController.AddButtonHint( 'select', select );
+		this.m_buttonHintsController.AddButtonHint( 'back', GetLocalizedText( "Common-Access-Close" ) );
+		this.m_buttonHintsController.AddButtonHint( 'select', GetLocalizedText( "UI-UserActions-Select" ) );
 	}
-	this.m_menuListController.Refresh();
 }

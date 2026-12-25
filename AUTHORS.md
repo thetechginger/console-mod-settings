@@ -39,51 +39,101 @@ Keep the quotes, or YAML reads the line as a comment. Titles can be up to 48 let
 Every page gets **Reset to defaults** automatically, and mods are sorted by name.
 Use a unique `YourMod` id and start every fact name with it.
 
-## 2. Read the value in your script
+## 2. Add the helper file
+Copy [`helper/YourModSettings.script`](helper/YourModSettings.script) into your `r6/scripts/<YourMod>/` folder. Rename it, and replace every `YourMod` in it with your mod's id. The rename matters: the game refuses to load two mods that have a class with the same name.
+
+The helper reads your own tweak file, so your script never repeats a slider's default or its decimals. It also works when CMS is not installed: every setting then has its default.
+
+## 3. Read a value
 
 ```swift
-var speed : Int32;
-speed = GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "yourmod_speed" );
-// 0 = Normal (default), 1 = Fast, 2 = Turbo
+YourModSettings.GetInt( GetGame(), "yourmod_speed" )      // 0 = Normal (default), 1 = Fast, 2 = Turbo
+YourModSettings.GetInt( GetGame(), "yourmod_damage" )     // 100, the number on the slider
+YourModSettings.GetFloat( GetGame(), "yourmod_scale" )    // 1.0, for a slider with decimals
 ```
 
-The number is the position in the list, starting at 0. A player who never opened the menu gets 0, so **put your default first**.
+A list gives the position of the chosen value, starting at 0. A player who never opened the menu gets 0, so **put your default first**.
 
-### Sliders
-A slider saves how far the player moved it **from the default**, so 0 still means "default". Add your default back:
+Each read looks through your options, which is fine in an event. For something that runs every frame, keep the value in a variable and update it as shown below.
 
-```swift
-damage = 100 + GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "yourmod_damage" );
-```
+If you change a slider's default or its number of decimals in an update, your script needs no change, but use a new fact name. Saved values would mean something else otherwise.
 
-Facts are whole numbers. If any of the four slider numbers has decimals, the fact counts in the smallest one: tenths for one decimal, hundredths for two. `slider 0.5 3 0.25 1` has two, so divide by 100:
+## 4. Get told when a setting changes
+Extend the helper and override `OnChanged`:
 
 ```swift
-scale = 1.0 + ( ( Float )( GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "yourmod_scale" ) ) ) / 100.0;
-```
-
-If you change a slider's default or its number of decimals in an update, use a new fact name. Otherwise saved values will mean something else.
-
-### Reading a setting inside a game event
-To replace one of the game's event handlers, declare it as `event`:
-
-```swift
-@replaceMethod(PlayerPuppet)
-event OnDamageInflicted( evt : DamageInflictedEvent )
+class YourModHandler extends YourModSettings
 {
-	// copy the game's own code here, then add yours
+	var player : weak< PlayerPuppet >;
+	var damage : Int32;
+
+	public override function OnChanged( fact : String, value : Float, starting : Bool )
+	{
+		if( fact == "yourmod_damage" )
+		{
+			damage = RoundF( value );
+		}
+	}
+}
+
+@addField(PlayerPuppet)
+var m_yourModHandler : YourModHandler;
+
+@wrapMethod(PlayerPuppet)
+function GracePeriodAfterSpawn()
+{
+	GracePeriodAfterSpawn(); // the game's own code
+	if( !( this.m_yourModHandler ) )
+	{
+		this.m_yourModHandler = new YourModHandler;
+		this.m_yourModHandler.player = this;
+		this.m_yourModHandler.Start( GetGame() );
+	}
 }
 ```
 
-- `function OnDamageInflicted( ... )` compiles, but the game never calls it.
-- `protected event` does not compile here, even though the game's own scripts say it.
+- **`value`** is the new value, already converted. Use it, and don't call `GetInt` or `GetFloat` for that setting inside `OnChanged`: in our test that gave the default.
+- **Loading a save:** `Start` calls `OnChanged` once for every setting, with `starting` set to true. The code above runs on every load, so your mod always begins with that save's values.
+- **Changing a value:** you get one call for each press. While a button is held or a slider is dragged, you get the final value once, on release.
+- **Reset to defaults:** you get one call for each setting that was not at its default.
+- The game is paused while the player is in the menu.
+- Keep the handler in a field, as above. Without that it is removed and the calls stop.
+
+## 5. Change the game's functions with `@wrapMethod`
+mod.io's guide lists [`@wrapMethod` and `@replaceMethod` as supported](https://mod.io/g/cyberpunk-2077/r/how-to-create-mods-for-cross-platform-mod-support). Prefer `@wrapMethod`. A wrapper keeps the game's own code, and several mods can wrap the same function. Two mods that replace the same function conflict.
+
+The guide does not show how to run the original from a wrapper. The [community page it links to](https://wiki.redmodding.org/scripting-cyberpunk/redscript/language-reference/hook-annotations) uses `wrappedMethod()`, but that did not compile in our tests with the REDmod compiler. Calling the function **by its own name** did, so CMS does that. This is our test result, not a mod.io rule:
+
+```swift
+@wrapMethod(PlayerPuppet)
+event OnDamageInflicted( evt : DamageInflictedEvent )
+{
+	OnDamageInflicted( evt ); // the original, or the next mod's wrapper
+	// your code
+}
+```
+
+- Leave out the call to skip the original.
+- Write the game's event handlers as `event`. `function OnDamageInflicted( ... )` compiles, but the game never calls it.
+- Leave out `private`, `protected` and `public`. They don't compile after `@wrapMethod`, even though the game's own scripts have them.
 - If the body returns a value, add the type: `event OnSomething( ... ) : Bool`.
-- `wrappedMethod()` does not compile in mod.io script mods, so copy the whole original body. Two mods that replace the same event conflict.
+- In `@replaceMethod` the same call does not reach the original. Only a wrapper can do that.
 
-`src/settings_example` uses both.
+`src/settings_example` uses all of this.
 
-## 3. Tell players
+## Without the helper
+The helper is optional, and mods that read the facts themselves keep working:
+
+```swift
+GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "yourmod_damage" )
+```
+
+For a list this is the position. For a slider it is the distance from the default, so add your default back. If any of the four slider numbers has decimals, the fact counts in the smallest one: divide by 10 for one decimal, by 100 for two.
+
+## 6. Tell players
 List "Console Mod Settings" as required in your mod's description. Without it your mod still runs with its defaults.
 
 ## Testing locally
-With `-LoadScriptMods`, copy the converted `.json` tweak file into `<game>/r6/cache/tweaks/`, and the compiled scripts into `<game>/r6/c77/<YourMod>/` (with `about.json` and `r6/cache/`).
+[mod.io's guide](https://mod.io/g/cyberpunk-2077/r/how-to-create-mods-for-cross-platform-mod-support) says to copy the compiled files from your mod's `r6/cache` into `<game>/r6/c77` and start the game with `-LoadScriptMods`.
+
+`install.sh` uses a layout that the guide does not describe: `<game>/r6/c77/<YourMod>/` with `about.json` and `r6/cache/`. The guide does not say where tweaks go for a local test. We copy the converted `.json` file into `<game>/r6/cache/tweaks/`.

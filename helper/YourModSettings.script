@@ -1,0 +1,136 @@
+// Reads your mod's settings with the numbers from its own tweak file, and tells your mod when the player changes one.
+// Copy this file into your mod's r6/scripts folder and replace every "YourMod" in it with your mod's id
+// (the one in ConsoleModSettings.<id>.options). Two mods must not have a class with the same name, so don't skip that.
+// It has no other parts to edit, and works without Console Mod Settings installed. See AUTHORS.md.
+
+// Listens to one setting.
+class YourModSetting extends IScriptable
+{
+	var fact : String;
+	var last : Int32;
+	var owner : weak< YourModSettings >;
+
+	// Use the value the game hands over here. Don't read the fact again: in our test that gave the default.
+	public function OnFactChanged( value : Int32 )
+	{
+		if( value != last && owner )
+		{
+			last = value;
+			owner.OnChanged( fact, YourModSettings.Convert( fact, value ), false );
+		}
+	}
+}
+
+class YourModSettings extends IScriptable
+{
+	var settings : array< YourModSetting >;
+
+	// The value of a setting. For a list it is the position, starting at 0. For a slider it is the number the player sees.
+	public static function GetInt( game : GameInstance, fact : String ) : Int32
+	{
+		return RoundF( YourModSettings.GetFloat( game, fact ) );
+	}
+
+	// The same with decimals, for sliders that have them.
+	public static function GetFloat( game : GameInstance, fact : String ) : Float
+	{
+		return YourModSettings.Convert( fact, GameInstance.GetQuestsSystem( game ).GetFactStr( fact ) );
+	}
+
+	// Turns the number saved in a fact into the value of the setting.
+	public static function Convert( fact : String, saved : Int32 ) : Float
+	{
+		var entries : array< String >;
+		var parts : array< String >;
+		var numbers : array< String >;
+		var count : Int32;
+		var decimals : Int32;
+		var scale : Float;
+		var low : Int32;
+		var high : Int32;
+		var normal : Int32;
+		var i : Int32;
+		var j : Int32;
+		entries = TweakDBInterface.GetStringArray( T"ConsoleModSettings.YourMod.options" );
+		for( i = 0; i < entries.Size(); i += 1 )
+		{
+			parts = StrSplit( entries[ i ], "|" );
+			if( parts.Size() < 3 || parts[ 0 ] != fact )
+			{
+				continue;
+			}
+			for( j = 2; j < parts.Size(); j += 1 )
+			{
+				if( !( StrBeginsWith( parts[ j ], "?" ) ) )
+				{
+					count += 1;
+					if( count == 1 )
+					{
+						numbers = StrSplit( parts[ j ], " " );
+					}
+				}
+			}
+			if( count == 1 && numbers.Size() == 5 && numbers[ 0 ] == "slider" )
+			{
+				// "slider <min> <max> <step> <default>". The fact is the distance from the default, in units of the last decimal.
+				// Worked out in whole numbers, the same way as the menu does it.
+				for( j = 1; j < 5; j += 1 )
+				{
+					if( StrFindFirst( numbers[ j ], "." ) >= 0 )
+					{
+						decimals = Max( decimals, StrLen( StrAfterFirst( numbers[ j ], "." ) ) );
+					}
+				}
+				scale = PowF( 10.0, ( Float )( decimals ) );
+				low = RoundF( StringToFloat( numbers[ 1 ], 0.0 ) * scale );
+				high = RoundF( StringToFloat( numbers[ 2 ], 0.0 ) * scale );
+				normal = Clamp( RoundF( StringToFloat( numbers[ 4 ], 0.0 ) * scale ), low, high );
+				return ( ( Float )( Clamp( normal + saved, low, high ) ) ) / scale;
+			}
+			// A list. A position it no longer has counts as the default.
+			if( saved > 0 && saved < count )
+			{
+				return ( Float )( saved );
+			}
+			return 0.0;
+		}
+		return ( Float )( saved );
+	}
+
+	// Override this one. It runs once for every setting on Start, with starting = true, and then each time a setting changes.
+	public virtual function OnChanged( fact : String, value : Float, starting : Bool )
+	{
+	}
+
+	public function Start( game : GameInstance )
+	{
+		var entries : array< String >;
+		var parts : array< String >;
+		var setting : YourModSetting;
+		var quests : QuestsSystem;
+		var i : Int32;
+		if( settings.Size() > 0 )
+		{
+			return;
+		}
+		quests = GameInstance.GetQuestsSystem( game );
+		entries = TweakDBInterface.GetStringArray( T"ConsoleModSettings.YourMod.options" );
+		for( i = 0; i < entries.Size(); i += 1 )
+		{
+			parts = StrSplit( entries[ i ], "|" );
+			if( parts.Size() >= 3 && !( StrBeginsWith( entries[ i ], "#" ) ) )
+			{
+				setting = new YourModSetting;
+				setting.fact = parts[ 0 ];
+				setting.last = quests.GetFactStr( setting.fact );
+				setting.owner = this;
+				quests.RegisterListener( StringToName( setting.fact ), setting, 'OnFactChanged' );
+				settings.PushBack( setting );
+			}
+		}
+		for( i = 0; i < settings.Size(); i += 1 )
+		{
+			OnChanged( settings[ i ].fact, YourModSettings.Convert( settings[ i ].fact, settings[ i ].last ), true );
+		}
+	}
+}

@@ -1,70 +1,98 @@
 // Example of a mod that supports Console Mod Settings.
-// It registers in r6/tweaks/settings_example/settings_example.yaml and reads its facts here. 0 is the default.
+// It registers in r6/tweaks/settings_example/settings_example.yaml.
+// ExampleModSettings.script is helper/YourModSettings.script from the CMS repo, with "YourMod" replaced by "ExampleMod".
 
-class CMMExampleWelcome extends DelayCallback
+// Shows a message on the HUD after a delay.
+class CMMExampleMessage extends DelayCallback
 {
-	var player : weak< GameObject >;
+	var player : weak< PlayerPuppet >;
+	var text : String;
+	var seconds : Float;
 
 	public override function Call()
 	{
-		var msg : SimpleScreenMessage;
-		var quests : QuestsSystem;
-		var board : IBlackboard;
-		quests = GameInstance.GetQuestsSystem( player.GetGame() );
-		if( quests.GetFactStr( "cmm_example_welcome" ) != 0 )
+		if( player )
 		{
-			return;
+			player.CMMExampleShow( text, seconds );
 		}
-		msg.isShown = true;
-		msg.duration = 6.0;
-		if( quests.GetFactStr( "cmm_example_text" ) == 0 )
-		{
-			msg.message = "Example mod loaded";
-		}
-		else
-		{
-			msg.message = "Example mod loaded. Change this under Mod Settings in the pause menu.";
-		}
-		board = GameInstance.GetBlackboardSystem( player.GetGame() ).Get( GetAllBlackboardDefs().UI_Notifications );
-		board.SetVariant( GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, msg, true );
 	}
 }
 
-// Hook: the body is the game's own GracePeriodAfterSpawn, plus the lines after it.
-@replaceMethod(PlayerPuppet)
-function GracePeriodAfterSpawn()
+// Hears about every change. Values that are needed often are kept here, so nothing has to look them up all the time.
+class CMMExampleHandler extends ExampleModSettings
 {
-	var invisibilityDuration : Float;
-	var welcome : CMMExampleWelcome;
-	invisibilityDuration = TDB.GetFloat( T"player.stealth.durationOfGracePeriodAfterSpawn", -1.0 );
-	if( invisibilityDuration > 0.0 )
+	var player : weak< PlayerPuppet >;
+	var hitMessage : Bool;
+	var hitSeconds : Float;
+	var changes : Int32;
+
+	public override function OnChanged( fact : String, value : Float, starting : Bool )
 	{
-		SetInvisible( true );
-		GameInstance.GetGodModeSystem( GetGame() ).AddGodMode( GetEntityID(), gameGodModeType.Invulnerable, 'GracePeriodAfterSpawn' );
-		GameInstance.GetDelaySystem( GetGame() ).CancelDelay( this.m_delayEndGracePeriodAfterSpawnEventID );
-		this.m_delayEndGracePeriodAfterSpawnEventID = GameInstance.GetDelaySystem( GetGame() ).DelayEvent( this, new EndGracePeriodAfterSpawn, invisibilityDuration );
+		var notice : CMMExampleMessage;
+		if( fact == "cmm_example_hit" )
+		{
+			hitMessage = value > 0.0;
+		}
+		else if( fact == "cmm_example_hit_time" )
+		{
+			hitSeconds = value;
+		}
+		if( !( starting ) && player )
+		{
+			// Appears once the pause menu is closed, because delays stop while the game is paused.
+			changes += 1;
+			notice = new CMMExampleMessage;
+			notice.player = player;
+			notice.text = "Change " + IntToString( changes ) + ": " + fact + " = " + FloatToStringPrec( value, 2 );
+			notice.seconds = 4.0;
+			GameInstance.GetDelaySystem( player.GetGame() ).DelayCallback( notice, 0.5, false );
+		}
 	}
-	welcome = new CMMExampleWelcome;
-	welcome.player = this;
-	// Slider "0 120 1 20": the default plus the saved fact.
-	GameInstance.GetDelaySystem( GetGame() ).DelayCallback( welcome, ( Float )( 20 + GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "cmm_example_delay" ) ), false );
 }
 
-// Replacing one of the game's events: write "event", not "function" and not "protected event".
-// As a "function" it compiles, but the game never calls it. The first line is the game's own code.
-@replaceMethod(PlayerPuppet)
-event OnDamageInflicted( evt : DamageInflictedEvent )
+@addField(PlayerPuppet)
+var m_cmmExample : CMMExampleHandler;
+
+@addMethod(PlayerPuppet)
+public function CMMExampleShow( text : String, seconds : Float )
 {
 	var msg : SimpleScreenMessage;
-	var quests : QuestsSystem;
-	this.m_lastDmgInflicted = GameInstance.GetSimTime( GetGame() );
-	quests = GameInstance.GetQuestsSystem( GetGame() );
-	if( quests.GetFactStr( "cmm_example_hit" ) == 1 )
+	msg.isShown = true;
+	msg.duration = seconds;
+	msg.message = text;
+	GameInstance.GetBlackboardSystem( GetGame() ).Get( GetAllBlackboardDefs().UI_Notifications ).SetVariant( GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, msg, true );
+}
+
+// Runs whenever a save is loaded. Inside a wrapper, calling the function by its own name runs the game's version
+// (and other mods' wrappers). The "wrappedMethod()" of PC mods does not exist here.
+@wrapMethod(PlayerPuppet)
+function GracePeriodAfterSpawn()
+{
+	var welcome : CMMExampleMessage;
+	GracePeriodAfterSpawn();
+	if( !( this.m_cmmExample ) )
 	{
-		// Slider "0.5 10 0.25 2" has 2 decimals, so the fact counts hundredths.
-		msg.isShown = true;
-		msg.duration = 2.0 + ( ( Float )( quests.GetFactStr( "cmm_example_hit_time" ) ) ) / 100.0;
-		msg.message = "Hit! This message lasts " + FloatToStringPrec( msg.duration, 2 ) + " seconds";
-		GameInstance.GetBlackboardSystem( GetGame() ).Get( GetAllBlackboardDefs().UI_Notifications ).SetVariant( GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, msg, true );
+		this.m_cmmExample = new CMMExampleHandler;
+		this.m_cmmExample.player = this;
+		this.m_cmmExample.Start( GetGame() );
+	}
+	if( ExampleModSettings.GetInt( GetGame(), "cmm_example_welcome" ) == 0 )
+	{
+		welcome = new CMMExampleMessage;
+		welcome.player = this;
+		welcome.seconds = 6.0;
+		welcome.text = ( ExampleModSettings.GetInt( GetGame(), "cmm_example_text" ) == 0 ) ? "Example mod loaded" : "Example mod loaded. Change this under Mod Settings in the pause menu.";
+		GameInstance.GetDelaySystem( GetGame() ).DelayCallback( welcome, ExampleModSettings.GetFloat( GetGame(), "cmm_example_delay" ), false );
+	}
+}
+
+// Wrapping one of the game's events: write "event", not "function" and not "protected event".
+@wrapMethod(PlayerPuppet)
+event OnDamageInflicted( evt : DamageInflictedEvent )
+{
+	OnDamageInflicted( evt );
+	if( this.m_cmmExample && this.m_cmmExample.hitMessage )
+	{
+		CMMExampleShow( "Hit! This message lasts " + FloatToStringPrec( this.m_cmmExample.hitSeconds, 2 ) + " seconds", this.m_cmmExample.hitSeconds );
 	}
 }

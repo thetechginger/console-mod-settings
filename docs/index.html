@@ -60,7 +60,7 @@ footer{border-top:1px solid #1d2a33;color:var(--dim);text-align:center;padding:2
 <img src="cover.png" alt="CMS: Console Mod Settings">
 <h1>Console Mod Settings</h1>
 <p class="tag">Configure settings for mods from an ingame menu.</p>
-<p>Console mods can't ship their own settings screens. CMS adds one <strong>Mod Settings</strong> button to the pause menu. Every mod that supports it gets its own page there, so players change options in game and mod authors don't have to build a menu.</p>
+<p>CMS adds one <strong>Mod Settings</strong> button to the pause menu. Every mod that supports it gets its own page there, so players change options in game and mod authors don't have to build a menu.</p>
 <div class="btns">
 <a class="btn" href="https://mod.io/g/cyberpunk-2077/m/console-mod-settings">Get it on mod.io</a>
 <a class="btn" href="#authors">Add CMS to your mod</a>
@@ -124,10 +124,11 @@ ConsoleModSettings.YourMod.options:
 <div class="note">Keep <code>Debug.CW_ImmuneSystem.items</code> exactly as written. It is an empty list already in the game, and <code>!append</code> only works on lists the game already has.</div>
 
 <h3>2. Read the value in your script</h3>
-<pre><code>var speed : Int32;
-speed = GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "yourmod_speed" );
-// 0 = Normal (default), 1 = Fast, 2 = Turbo</code></pre>
-<p>The number is the position in the list, starting at 0. A player who never opened the menu gets 0, so <strong>put your default first</strong>. A slider saves the distance from its default, so add the default back.</p>
+<p>Copy <a href="https://github.com/thetechginger/console-mod-settings/blob/main/helper/YourModSettings.script">the helper file</a> into your scripts and replace every <code>YourMod</code> in it with your mod's id. It takes slider defaults and decimals from your tweak file.</p>
+<pre><code>YourModSettings.GetInt( GetGame(), "yourmod_speed" )     // 0 = Normal (default), 1 = Fast, 2 = Turbo
+YourModSettings.GetFloat( GetGame(), "yourmod_scale" )   // the number on a slider</code></pre>
+<p>For a list, the number is the position, starting at 0. A player who never opened the menu gets 0, so <strong>put your default first</strong>.</p>
+<p>The helper can also call your mod when a setting changes. See <a href="https://github.com/thetechginger/console-mod-settings/blob/main/AUTHORS.md">AUTHORS.md</a>.</p>
 
 <h3>3. Tell players</h3>
 <p>List Console Mod Settings as a requirement in your mod's description. Without it your mod still runs with its defaults.</p>
@@ -136,13 +137,13 @@ speed = GameInstance.GetQuestsSystem( GetGame() ).GetFactStr( "yourmod_speed" );
 <h3>Does it work on PC?</h3>
 <p>It is built for console mods, but the same files load on PC with the game's script mods enabled.</p>
 <h3>Does it replace my mod's own settings?</h3>
-<p>No. It gives console players a way to change settings that mods with their own menu can't offer there.</p>
+<p>No. It only shows the settings that a mod adds to it.</p>
 <h3>Will it conflict with other mods?</h3>
-<p>It changes the pause menu's item list and the pause menu's Back handling, so another mod that replaces those same functions can conflict with it.</p>
+<p>It should not. It adds to the pause menu's item list and Back handling and keeps the game's own code, so other mods can change them too.</p>
 <h3>Where are settings saved?</h3>
 <p>In your save, as quest facts.</p>
 
 </main>
-<footer>CMS: Console Mod Settings. Not affiliated with or endorsed by CD PROJEKT RED.</footer>
+<footer>CMS: Console Mod Settings. This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.</footer>
 </body>
 </html>
