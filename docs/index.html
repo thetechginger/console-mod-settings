@@ -99,7 +99,7 @@ ConsoleModSettings.YourMod.name: Your Mod Name
 ConsoleModSettings.YourMod.options:
   - "yourmod_speed|Speed|Normal|Fast|Turbo|?How fast it runs"
   - "yourmod_hud|Show HUD|On|Off"</code></pre>
-<p>Each option is <code>fact|Label|Value 1|Value 2|...</code> with at least two values. For a number, use <code>fact|Label|slider min max step default</code>. End an entry with <code>|?Description</code> to show a description while it is selected. Use a unique id and start every fact name with it. Don't use <code>|</code> inside text.</p>
+<p>Each option is <code>fact|Label|Value 1|Value 2|...</code> with at least two values. For a number, use <code>fact|Label|slider min max step default</code>. End an entry with <code>|?Description</code> to show a description while it is selected. Add <code>"# Title"</code> as an entry, with the quotes, for a section heading. Use a unique id and start every fact name with it. Don't use <code>|</code> inside text.</p>
 <div class="note">Keep <code>Debug.CW_ImmuneSystem.items</code> exactly as written. It is an empty list already in the game, and <code>!append</code> only works on lists the game already has.</div>
 
 <h3>2. Read the value in your script</h3>
