@@ -46,7 +46,7 @@ See [AUTHORS.md](AUTHORS.md).
 ## Status
 Completed. Not affiliated with or endorsed by CD PROJEKT RED.
 
-Claude, an AI assistant, is used to assist with development.
+Claude, an AI assistant, is used to assist with development. All code was originally created by me using autocorrect via a Claude plugin in a JetBrains IDE. Claude was used to fix bugs, find workarounds, and make the mod as smooth as possible.
 
 ## License
 [MIT](LICENSE). It covers this project's own code only, not Cyberpunk 2077 or other people's mods. Four functions marked `@replaceMethod` include code from the game's own scripts, which belongs to CD PROJEKT RED and is not covered: `GoBack` and `PopulateMenuItemList` in `settings_menu.script`, and `GracePeriodAfterSpawn` and `OnDamageInflicted` in `settings_example.script`.
