@@ -27,6 +27,15 @@ For a number, use a slider instead of values: `fact|Label|slider <min> <max> <st
 Choose a step that divides the range evenly and lands on the default. Holding left or right speeds the slider up, and the mouse can click or drag it. Players can also type a number, which moves to the nearest step.
 
 To add a short description, end the entry with `|?Your description`. It shows at the bottom of the screen while the option is selected.
+To split a long page into sections, add an entry that starts with `#`. It shows as a title above the options that follow it:
+```yaml
+  - "# Combat"
+  - "yourmod_damage|Damage percent|slider 0 500 5 100"
+  - "# Interface"
+  - "yourmod_hud|Show HUD|On|Off"
+```
+Keep the quotes, or YAML reads the line as a comment. Titles can be up to 48 letters. Players skip over them, and versions of CMS without headings ignore them.
+
 Every page gets **Reset to defaults** automatically, and mods are sorted by name.
 Use a unique `YourMod` id and start every fact name with it.
 
